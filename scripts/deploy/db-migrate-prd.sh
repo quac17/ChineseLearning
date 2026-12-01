@@ -112,4 +112,4 @@ if ! kill -0 "$PROXY_PID" >/dev/null 2>&1; then
 fi
 
 cd "$ROOT_DIR"
-PRD_PG_HOST="127.0.0.1" PRD_PG_PORT="$PROXY_PORT" node scripts/deploy/run-prd-migrations.mjs "${NODE_ARGS[@]}"
+PRD_PG_HOST="127.0.0.1" PRD_PG_PORT="$PROXY_PORT" node scripts/deploy/run-prd-migrations.mjs ${NODE_ARGS[@]+"${NODE_ARGS[@]}"}
