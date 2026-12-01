@@ -156,7 +156,10 @@ test.describe('phone layout (375px)', () => {
         await test.step(path, async () => {
           await visit(page, path);
           await expectFitsPhone(page, path);
-          await expect(page.getByRole('navigation', { name: 'Quản trị' }).locator('[aria-current="page"]')).toBeInViewport();
+          const nav = page.getByRole('navigation', { name: 'Quản trị' });
+          await expect(nav.locator('[aria-current="page"]')).toBeInViewport();
+          // One row of links, even when the page below is short.
+          expect((await nav.boundingBox())!.height, `${path}: admin nav height`).toBeLessThan(90);
         });
       }
     });
