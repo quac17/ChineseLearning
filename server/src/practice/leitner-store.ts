@@ -39,10 +39,13 @@ export async function applyReviews(
   t: ReviewTable,
   userId: string,
   results: Array<{ wordId: string; outcome: ReviewOutcome }>,
-  now = new Date(),
+  now?: Date,
 ): Promise<SavedReview[]> {
   const ids = [...new Set(results.map((r) => r.wordId))];
   return db.withTransaction(async (tx) => {
+    // Schedule on the database clock: "due now" must compare against the same now() the due queries use,
+    // even when the API host and the database clocks differ by a few milliseconds.
+    const at: Date = now ?? (await tx.query('SELECT now() AS now')).rows[0]?.now ?? new Date();
     const existing = await tx.query(
       `SELECT * FROM ${t.table} WHERE user_id = $1 AND ${t.wordColumn} = ANY($2::varchar[]) FOR UPDATE`,
       [userId, ids],
@@ -54,7 +57,7 @@ export async function applyReviews(
       ]),
     );
     for (const r of results) {
-      state.set(r.wordId, nextReview(state.get(r.wordId) ?? null, r.outcome, now));
+      state.set(r.wordId, nextReview(state.get(r.wordId) ?? null, r.outcome, at));
     }
     const saved: SavedReview[] = [];
     for (const id of ids) {
