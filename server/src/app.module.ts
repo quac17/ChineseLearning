@@ -13,6 +13,7 @@ import { PaymentsModule } from './payments/payments.module';
 import { ProgressModule } from './progress/progress.module';
 import { VocabularyModule } from './vocabulary/vocabulary.module';
 import { PracticeModule } from './practice/practice.module';
+import { PracticeSetsModule } from './practice-sets/practice-sets.module';
 import { NotesQaModule } from './notes-qa/notes-qa.module';
 import { AdminModule } from './admin/admin.module';
 import { ReviewsModule } from './reviews/reviews.module';
@@ -37,6 +38,7 @@ import { ProgramsModule } from './programs/programs.module';
     ProgressModule,
     VocabularyModule,
     PracticeModule,
+    PracticeSetsModule,
     NotesQaModule,
     AdminModule,
     ReviewsModule,

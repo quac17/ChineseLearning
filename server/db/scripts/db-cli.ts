@@ -35,6 +35,10 @@ const TABLES_IN_ORDER = [
   'course_reviews',
   'password_resets',
   'review_reminders',
+  'practice_sets',
+  'practice_set_words',
+  'practice_set_questions',
+  'practice_set_reviews',
 ];
 
 function getPgConfig(databaseOverride?: string) {
@@ -490,11 +494,12 @@ async function cmdDemo() {
          (SELECT count(*) FROM users WHERE id LIKE 'demo-%')::int AS users,
          (SELECT count(*) FROM courses WHERE id LIKE 'demo-%')::int AS courses,
          (SELECT count(*) FROM lessons WHERE id LIKE 'demo-%')::int AS lessons,
-         (SELECT count(*) FROM course_documents WHERE id LIKE 'demo-%')::int AS documents`,
+         (SELECT count(*) FROM course_documents WHERE id LIKE 'demo-%')::int AS documents,
+         (SELECT count(*) FROM practice_sets WHERE id LIKE 'demo-%')::int AS sets`,
     );
     const c = counts.rows[0];
     console.log(
-      `✔ Đã nạp demo: ${c.users} tài khoản, ${c.courses} khoá học, ${c.lessons} bài, ${c.documents} tài liệu.`,
+      `✔ Đã nạp demo: ${c.users} tài khoản, ${c.courses} khoá học, ${c.lessons} bài, ${c.documents} tài liệu, ${c.sets} bộ đề chung.`,
     );
     console.log('  Mật khẩu mọi tài khoản demo: Demo@123 (danh sách trong server/db/sql/04_demo_data.sql).');
   } catch (err) {

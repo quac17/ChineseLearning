@@ -7,18 +7,12 @@ import {
 import { Request, Response } from 'express';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { StorageService } from '../common/storage/storage.service';
-import { generateId, Role } from '../common/types/domain.types';
+import { Role } from '../common/types/domain.types';
 import { CoursesService } from '../courses/courses.service';
 import { DatabaseService } from '../database/database.service';
-import {
-  audioContentType,
-  AUDIO_FORMATS_MESSAGE,
-  audioVersionParam,
-  decodeUploadName,
-  serveAudioFile,
-} from './audio-upload';
+import { audioVersionParam, serveAudioFile } from './audio-upload';
 import { SaveVocabularyDto } from './dto/vocabulary.dto';
-import { normalizePinyin } from './pinyin';
+import { clearOverrideAudio, LESSON_WORDS, normalizeWordItems, replaceWords, saveOverrideAudio } from './word-store';
 
 export interface VocabularyItem {
   id: string;
@@ -59,96 +53,8 @@ export class VocabularyService {
   async save(lessonId: string, dto: SaveVocabularyDto, user: AuthUser): Promise<VocabularyItem[]> {
     const lesson = await this.loadLesson(lessonId);
     await this.courses.assertCanManageCourse(lesson.course_id, user);
-
-    const items = dto.items.map((item, i) => {
-      const hanzi = item.hanzi.trim();
-      const pinyin = normalizePinyin(item.pinyin);
-      const meaningVi = item.meaningVi.trim();
-      if (!hanzi || !pinyin || !meaningVi) {
-        throw new BadRequestException(`Dòng ${i + 1}: cần đủ chữ Hán, pinyin và nghĩa.`);
-      }
-      return {
-        id: item.id?.trim() || null,
-        hanzi,
-        pinyin,
-        meaningVi,
-        exampleZh: item.exampleZh?.trim() || null,
-        exampleVi: item.exampleVi?.trim() || null,
-        audioOverride: item.audioOverride,
-      };
-    });
-
-    const ids = items.map((i) => i.id).filter((id): id is string => Boolean(id));
-    if (new Set(ids).size !== ids.length) {
-      throw new BadRequestException('Danh sách có một từ bị gửi hai lần.');
-    }
-
-    const removedAudioKeys: string[] = [];
-    await this.db.withTransaction(async (tx) => {
-      const existingRows = (
-        await tx.query(
-          'SELECT id, audio_override, audio_storage_key FROM lesson_vocabulary WHERE lesson_id = $1 FOR UPDATE',
-          [lessonId],
-        )
-      ).rows as Array<{ id: string; audio_override: boolean; audio_storage_key: string | null }>;
-      const existing = new Map(existingRows.map((r) => [r.id, r]));
-
-      // An id from another lesson (or a stale one) is treated as a new word.
-      const keep = ids.filter((id) => existing.has(id));
-      const keepSet = new Set(keep);
-      for (const row of existingRows) {
-        if (!keepSet.has(row.id) && row.audio_storage_key) {
-          removedAudioKeys.push(row.audio_storage_key);
-        }
-      }
-
-      // Only words the teacher removed are deleted, so only they lose learners' progress.
-      await tx.query('DELETE FROM lesson_vocabulary WHERE lesson_id = $1 AND NOT (id = ANY($2::varchar[]))', [
-        lessonId,
-        keep,
-      ]);
-      for (const [i, item] of items.entries()) {
-        if (item.id && existing.has(item.id)) {
-          const prev = existing.get(item.id)!;
-          const nextOverride = item.audioOverride ?? prev.audio_override;
-          await tx.query(
-            `UPDATE lesson_vocabulary
-             SET hanzi = $1, pinyin = $2, meaning_vi = $3, example_zh = $4, example_vi = $5,
-                 audio_override = $6, sort_order = $7, updated_at = now()
-             WHERE id = $8 AND lesson_id = $9`,
-            [
-              item.hanzi,
-              item.pinyin,
-              item.meaningVi,
-              item.exampleZh,
-              item.exampleVi,
-              nextOverride,
-              i,
-              item.id,
-              lessonId,
-            ],
-          );
-        } else {
-          await tx.query(
-            `INSERT INTO lesson_vocabulary
-               (id, lesson_id, hanzi, pinyin, meaning_vi, example_zh, example_vi, audio_override, sort_order)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-            [
-              generateId('vocab'),
-              lessonId,
-              item.hanzi,
-              item.pinyin,
-              item.meaningVi,
-              item.exampleZh,
-              item.exampleVi,
-              Boolean(item.audioOverride),
-              i,
-            ],
-          );
-        }
-      }
-    });
-
+    const words = normalizeWordItems(dto.items);
+    const removedAudioKeys = await this.db.withTransaction((tx) => replaceWords(tx, LESSON_WORDS, lessonId, words));
     for (const key of removedAudioKeys) {
       await this.storage.deleteFile(key);
     }
@@ -167,42 +73,15 @@ export class VocabularyService {
     }
     const lesson = await this.loadLesson(lessonId);
     await this.courses.assertCanManageCourse(lesson.course_id, user);
-
-    const existing = await this.db.queryOne(
-      'SELECT * FROM lesson_vocabulary WHERE id = $1 AND lesson_id = $2',
-      [vocabId, lessonId],
+    const updated = await saveOverrideAudio(
+      this.db,
+      this.storage,
+      LESSON_WORDS,
+      lessonId,
+      vocabId,
+      file,
+      'Không tìm thấy từ vựng trong bài học này.',
     );
-    if (!existing) {
-      throw new NotFoundException('Không tìm thấy từ vựng trong bài học này.');
-    }
-
-    const originalName = decodeUploadName(file.originalname);
-    const contentType = audioContentType(originalName);
-    if (!contentType) {
-      throw new BadRequestException(AUDIO_FORMATS_MESSAGE);
-    }
-
-    const key = this.storage.generateStorageKey('audio', originalName);
-    await this.storage.saveBuffer(key, file.buffer, contentType);
-
-    let updated: any;
-    try {
-      updated = await this.db.queryOne(
-        `UPDATE lesson_vocabulary
-         SET audio_storage_key = $1, audio_mime_type = $2, audio_original_name = $3,
-             audio_override = TRUE, updated_at = now()
-         WHERE id = $4 AND lesson_id = $5
-         RETURNING *`,
-        [key, contentType, originalName.slice(0, 255), vocabId, lessonId],
-      );
-    } catch (err) {
-      await this.storage.deleteFile(key);
-      throw err;
-    }
-
-    if (existing.audio_storage_key) {
-      await this.storage.deleteFile(existing.audio_storage_key);
-    }
     return this.mapRow(updated);
   }
 
@@ -210,24 +89,14 @@ export class VocabularyService {
   async removeAudio(lessonId: string, vocabId: string, user: AuthUser): Promise<VocabularyItem> {
     const lesson = await this.loadLesson(lessonId);
     await this.courses.assertCanManageCourse(lesson.course_id, user);
-
-    const existing = await this.db.queryOne(
-      'SELECT * FROM lesson_vocabulary WHERE id = $1 AND lesson_id = $2',
-      [vocabId, lessonId],
+    const updated = await clearOverrideAudio(
+      this.db,
+      this.storage,
+      LESSON_WORDS,
+      lessonId,
+      vocabId,
+      'Không tìm thấy từ vựng trong bài học này.',
     );
-    if (!existing) {
-      throw new NotFoundException('Không tìm thấy từ vựng trong bài học này.');
-    }
-
-    const updated = await this.db.queryOne(
-      `UPDATE lesson_vocabulary
-       SET audio_storage_key = NULL, audio_mime_type = NULL, audio_original_name = NULL,
-           audio_override = FALSE, updated_at = now()
-       WHERE id = $1 AND lesson_id = $2
-       RETURNING *`,
-      [vocabId, lessonId],
-    );
-    await this.storage.deleteFile(existing.audio_storage_key);
     return this.mapRow(updated);
   }
 

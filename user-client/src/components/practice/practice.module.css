@@ -64,49 +64,6 @@
   font-size: 20px;
   font-weight: 800;
 }
-.course {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.course h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 800;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-.lessons {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-.lesson {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-.lesson:last-child {
-  border-bottom: 0;
-}
-.lessonName {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  font-size: 15px;
-}
-.lessonName span {
-  font-size: 13px;
-  color: var(--muted);
-}
 
 /* Flashcard ------------------------------------------------------------------ */
 .cardButton {
@@ -367,4 +324,92 @@
     linear-gradient(to bottom, transparent calc(50% - 0.5px), var(--line) calc(50% - 0.5px), var(--line) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
     linear-gradient(45deg, transparent calc(50% - 0.5px), var(--line) calc(50% - 0.5px), var(--line) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
     linear-gradient(-45deg, transparent calc(50% - 0.5px), var(--line) calc(50% - 0.5px), var(--line) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+}
+
+/* General sets ("Bộ đề chung", #86) ----------------------------------------- */
+.sets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+.setCard {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+.setText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.setTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.setMeta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* A session inside the lesson player's "Luyện tập" tab. */
+.embedded {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.embeddedTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+.embedded .cardButton {
+  min-height: 260px;
+}
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+.modeCard {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.modeCard:hover {
+  border-color: var(--ink);
+}
+.modeCard:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.modeCard b {
+  font-size: 17px;
+}
+.modeCard span {
+  font-size: 14px;
+  color: var(--muted);
 }

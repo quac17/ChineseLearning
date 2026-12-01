@@ -355,6 +355,40 @@ export interface LessonQuizConfig {
   questions: LessonQuizQuestionItem[];
 }
 
+/** A word in the shared word-list editor: a lesson word or a word of a general practice set. */
+export type EditableWord = Omit<VocabularyItem, 'lessonId'>;
+
+/** A manual question in the shared quiz editor (lesson or general practice set). */
+export type EditableQuizQuestion = Omit<LessonQuizQuestionItem, 'lessonId'>;
+
+/** What the shared quiz editor loads and saves (GET/PUT /lessons/:id/quiz or /practice-sets/:id/quiz). */
+export interface EditableQuizConfig {
+  quizMode: QuizMode;
+  questions: EditableQuizQuestion[];
+}
+
+/** One general practice set ("Bộ đề chung") in the public list (GET /practice-sets). */
+export interface PracticeSetSummary {
+  id: string;
+  title: string;
+  description: string | null;
+  module: ProgramModule | null;
+  ownerName: string;
+  quizMode: QuizMode;
+  wordCount: number;
+  questionCount: number;
+  /** Words of this set due today for the logged-in learner (0 when logged out). */
+  dueCount: number;
+}
+
+/** A general practice set in the admin / teacher area (GET /practice-sets/manage). */
+export interface ManagedPracticeSet extends Omit<PracticeSetSummary, 'dueCount'> {
+  ownerId: string;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** A private note on a lesson (GET /notes/lessons/:lessonId). */
 export interface LessonNote {
   id: string;

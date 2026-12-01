@@ -31,3 +31,15 @@ Ghi theo ngày. Mỗi mục: đã chốt gì, vì sao, còn để lại việc g
   - Điểm trung bình chỉ hiện khi có **từ 3 đánh giá đang hiện** (`REVIEWS_MIN_TO_SHOW`); dưới mức đó API trả `average: null`, trang khoá chỉ ghi số đánh giá. Danh sách đánh giá vẫn hiện từ đánh giá đầu tiên.
   - Điểm khảo sát có nguồn và điểm của học viên online là **hai số riêng**, không cộng gộp: điểm khảo sát luôn kèm nguồn, điểm thật ghi "N đánh giá của học viên".
   - Tên người viết hiện rút gọn công khai ("Nguyễn Văn An" → "N. V. An"); giáo viên và admin thấy tên đầy đủ.
+
+## 2026-12-01 · Tách luyện tập theo bài và bộ đề chung (#86)
+
+- **Hai loại luyện tập** (chủ dự án chốt trong #86):
+  - **Luyện tập theo bài:** từ vựng và quiz giáo viên soạn cho một bài. Chỉ chạy trong trình phát của bài đó, ở tab **Luyện tập** (điện thoại: tab thứ ba), cùng quyền xem với video: bài học thử, khoá miễn phí hoặc `can_view`. Bài đã khoá không có tab này và API vẫn trả 403.
+  - **Bộ đề chung:** admin hoặc giáo viên tạo bộ flashcard / quiz không gắn bài nào (tên, mô tả, chương trình tuỳ chọn, từ vựng có âm thanh, quiz tự động từ từ vựng hoặc câu hỏi thủ công 5 dạng). Xuất bản rồi thì **miễn phí cho mọi người, kể cả khách chưa đăng nhập**. Bản nháp chỉ người tạo và admin xem được (để xem trước).
+- **Menu Flashcard / Quiz / Luyện viết** (`/flashcards`, `/quiz`, `/writing`) chỉ liệt kê bộ đề chung, không còn liệt kê bài học. Link cũ `?lesson=…` chuyển sang tab Luyện tập của trình phát sau khi kiểm tra quyền; không có quyền thì báo lỗi, không chuyển.
+- **Ôn từ đến hạn** (từ của bài học đến hạn trong hộp Leitner, trên mọi bài còn xem được) nằm ở **Khoá học của tôi** (luôn hiện với học sinh) và ở đầu trang menu khi có từ đến hạn. Đường dẫn `/flashcards?due=true` giữ nguyên vì email nhắc ôn đã gửi dùng nó.
+- **Tiến độ:** đăng nhập thì kết quả vào hộp Leitner; khách vẫn luyện được nhưng không lưu gì, và thấy dòng nhắc nhẹ "Đăng nhập để lưu tiến độ". Từ của bộ đề chung có hộp riêng (`practice_set_reviews`), không cộng vào "ôn từ đến hạn" và chưa vào email nhắc ôn; mỗi bộ đề tự hiện "N cần ôn".
+- **Dữ liệu:** bốn bảng mới (`practice_sets`, `practice_set_words`, `practice_set_questions`, `practice_set_reviews`) thay vì gộp vào bảng của bài học. Lý do: production đang có dữ liệu, bảng mới không đổi gì ở `lesson_vocabulary`, `lesson_quiz_questions`, `vocab_reviews`, nên mọi truy vấn và ràng buộc cũ giữ nguyên; hai loại từ không thể đụng nhau trong hộp Leitner. Mã lưu từ, câu hỏi, âm thanh và hộp Leitner dùng chung (`word-store.ts`, `quiz-store.ts`, `leitner-store.ts`).
+- **Xuất bản** cần ít nhất một từ hoặc một câu hỏi. Giáo viên chỉ sửa bộ đề mình tạo; admin sửa mọi bộ đề. Xoá bộ đề xoá luôn từ, câu hỏi, tệp âm thanh và tiến độ ôn của người học trong bộ đề đó.
+- **Còn để lại:** email nhắc ôn chưa tính từ của bộ đề chung; chưa có sắp xếp thứ tự bộ đề trên menu (theo `sort_order` rồi ngày tạo); chưa nhập từ hàng loạt sang bộ đề từ một bài học có sẵn.
