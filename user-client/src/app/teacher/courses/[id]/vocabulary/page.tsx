@@ -447,7 +447,7 @@ function WordEditor({
                 const audioBusy = uploadingKey === r.key;
                 return (
                   <tr key={r.key}>
-                    <td>
+                    <td data-label="Chữ Hán">
                       <input
                         id={`hanzi-${r.key}`}
                         className={`${s.cell} ${s.cellHan} han`}
@@ -458,7 +458,7 @@ function WordEditor({
                         onChange={(e) => update(r.key, 'hanzi', e.target.value)}
                       />
                     </td>
-                    <td>
+                    <td data-label="Pinyin">
                       <input
                         className={s.cell}
                         aria-label={`Pinyin từ ${n}`}
@@ -474,7 +474,7 @@ function WordEditor({
                         </span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Nghĩa tiếng Việt">
                       <input
                         className={s.cell}
                         aria-label={`Nghĩa từ ${n}`}
@@ -484,7 +484,7 @@ function WordEditor({
                         onChange={(e) => update(r.key, 'meaningVi', e.target.value)}
                       />
                     </td>
-                    <td>
+                    <td data-label="Câu ví dụ">
                       <input
                         className={`${s.cell} han`}
                         aria-label={`Câu ví dụ từ ${n}`}
@@ -493,7 +493,7 @@ function WordEditor({
                         onChange={(e) => update(r.key, 'exampleZh', e.target.value)}
                       />
                     </td>
-                    <td>
+                    <td data-label="Nghĩa câu ví dụ">
                       <input
                         className={s.cell}
                         aria-label={`Nghĩa câu ví dụ từ ${n}`}
@@ -502,7 +502,7 @@ function WordEditor({
                         onChange={(e) => update(r.key, 'exampleVi', e.target.value)}
                       />
                     </td>
-                    <td>
+                    <td data-label="Âm thanh">
                       <div className={s.audioCell}>
                         <div className={s.audioRow}>
                           <Button
@@ -542,7 +542,7 @@ function WordEditor({
                         )}
                       </div>
                     </td>
-                    <td>
+                    <td className={s.vocabActions}>
                       <span className={s.order}>
                         <Button variant="subtle" size="sm" iconOnly aria-label={`Đưa từ ${n} lên`} disabled={i === 0} onClick={() => setRows((all) => move(all, i, i - 1))}>
                           ↑

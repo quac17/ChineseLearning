@@ -461,6 +461,7 @@ select.control {
 .dialogActions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
 }
@@ -499,6 +500,17 @@ select.control {
   color: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+@media (max-width: 760px) {
+  /* Above the learner tab bar (64px + home indicator) and any page bar fixed over it. */
+  .toasts {
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px) + var(--page-bottom-bar, 0px));
+  }
+  /* 44px tap target; the underline stays at the bottom. */
+  .tab {
+    min-height: 44px;
+    padding-top: 12px;
+  }
 }
 @keyframes toastIn {
   from {
