@@ -1,15 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Alert, LinkButton, Skeleton, useToast } from '@/components/ui';
-import { practiceRoutes } from '@/lib/practice';
+import { Alert, Button, Skeleton, useToast } from '@/components/ui';
+import type { PracticeMode } from '@/lib/practice';
 import { apiRequest } from '@/lib/api';
 import { canSpeakChinese, playWordAudio, speakChinese } from '@/lib/speech';
 import type { VocabularyItem } from '@/lib/types';
 import s from './vocabulary.module.css';
 
-/** The words of one lesson: 汉字 · pinyin · nghĩa, with an example and a "nghe" button. */
-export function VocabularyList({ lessonId }: { lessonId: string }) {
+/**
+ * The words of one lesson: 汉字 · pinyin · nghĩa, with an example and a "nghe"
+ * button. `onPractice` opens the player's "Luyện tập" tab in that mode.
+ */
+export function VocabularyList({ lessonId, onPractice }: { lessonId: string; onPractice?: (mode: PracticeMode) => void }) {
   const toast = useToast();
   const [items, setItems] = useState<VocabularyItem[] | null>(null);
   const [error, setError] = useState('');
@@ -100,17 +103,19 @@ export function VocabularyList({ lessonId }: { lessonId: string }) {
         ))}
       </ul>
       {!voice && <p className={s.muted}>Thiết bị này chưa có giọng đọc tiếng Trung nên không phát âm được.</p>}
-      <div className={s.practice}>
-        <LinkButton href={practiceRoutes.flashcards({ lessonId })} variant="outline" size="sm">
-          Ôn {items.length} từ bằng flashcard
-        </LinkButton>
-        <LinkButton href={practiceRoutes.quiz({ lessonId })} variant="outline" size="sm">
-          Quiz
-        </LinkButton>
-        <LinkButton href={practiceRoutes.writing({ lessonId })} variant="outline" size="sm">
-          Luyện viết
-        </LinkButton>
-      </div>
+      {onPractice && (
+        <div className={s.practice}>
+          <Button variant="outline" size="sm" onClick={() => onPractice('flashcards')}>
+            Ôn {items.length} từ bằng flashcard
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => onPractice('quiz')}>
+            Quiz
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => onPractice('writing')}>
+            Luyện viết
+          </Button>
+        </div>
+      )}
     </>
   );
 }

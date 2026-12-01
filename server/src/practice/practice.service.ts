@@ -1,10 +1,10 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { AuthUser } from '../common/decorators/current-user.decorator';
-import { generateId, QuizMode, QuizQuestionKind, Role } from '../common/types/domain.types';
+import { QuizMode, QuizQuestionKind, Role } from '../common/types/domain.types';
 import { DatabaseService } from '../database/database.service';
 import { audioVersionParam } from '../vocabulary/audio-upload';
 import { SaveReviewsDto } from './dto/practice.dto';
-import { nextReview } from './leitner';
+import { applyReviews, LESSON_REVIEWS } from './leitner-store';
 import { QuizQuestionPayload } from './lesson-quiz.rules';
 
 /**
@@ -98,6 +98,20 @@ export class PracticeService {
     };
   }
 
+  /** Lesson words due today for "Ôn từ đến hạn" (words of lessons the learner can still watch). */
+  async dueCount(user: AuthUser): Promise<{ dueCount: number }> {
+    const row = await this.db.queryOne<{ n: number }>(
+      `SELECT count(*)::int AS n
+       FROM vocab_reviews r
+       JOIN lesson_vocabulary v ON v.id = r.vocabulary_id
+       JOIN lessons l ON l.id = v.lesson_id
+       JOIN courses c ON c.id = l.course_id
+       WHERE r.user_id = $1 AND r.due_at <= now() AND ${WATCHABLE}`,
+      [user.id, user.role === Role.ADMIN],
+    );
+    return { dueCount: row?.n ?? 0 };
+  }
+
   /**
    * Words of one lesson, or all words due today (`due`, logged in only).
    * `pool` holds other words of the same courses, for quiz distractors.
@@ -109,6 +123,7 @@ export class PracticeService {
     let title: string;
     let quizMode: QuizMode = QuizMode.AUTO;
     let manualQuestions: PracticeManualQuizQuestion[] = [];
+    let lessonRef: { lessonId: string; courseId: string } | null = null;
 
     if (opts.due) {
       if (!user) throw new UnauthorizedException('Đăng nhập để ôn các từ đến hạn.');
@@ -116,7 +131,7 @@ export class PracticeService {
       title = 'Từ cần ôn hôm nay';
     } else if (opts.lessonId) {
       const lesson = await this.db.queryOne(
-        `SELECT l.id, l.title, l.quiz_mode, c.title AS course_title FROM lessons l JOIN courses c ON c.id = l.course_id
+        `SELECT l.id, l.title, l.quiz_mode, c.id AS course_id, c.title AS course_title FROM lessons l JOIN courses c ON c.id = l.course_id
          WHERE l.id = $3 AND ${WATCHABLE}`,
         [...params, opts.lessonId],
       );
@@ -129,6 +144,7 @@ export class PracticeService {
       filter = 'l.id = $3';
       title = `${lesson.course_title} · ${lesson.title}`;
       quizMode = lesson.quiz_mode === QuizMode.MANUAL ? QuizMode.MANUAL : QuizMode.AUTO;
+      lessonRef = { lessonId: lesson.id, courseId: lesson.course_id };
     } else {
       throw new BadRequestException('Chọn một bài học để luyện tập.');
     }
@@ -211,7 +227,8 @@ export class PracticeService {
       });
     }
 
-    return { title, words, pool, quizMode, manualQuestions };
+    // lessonId/courseId let old /flashcards?lesson=… links move into the lesson player.
+    return { title, ...lessonRef, words, pool, quizMode, manualQuestions };
   }
 
   /** Records flashcard/quiz results and moves each word between Leitner boxes. */
@@ -226,39 +243,12 @@ export class PracticeService {
       throw new ForbiddenException('Có từ thuộc bài học bạn chưa có quyền xem.');
     }
 
-    const now = new Date();
-    return this.db.withTransaction(async (tx) => {
-      const existing = await tx.query(
-        `SELECT * FROM vocab_reviews WHERE user_id = $1 AND vocabulary_id = ANY($2::varchar[]) FOR UPDATE`,
-        [user.id, ids],
-      );
-      const state = new Map(
-        existing.rows.map((r) => [
-          r.vocabulary_id,
-          { box: r.box, dueAt: new Date(r.due_at), correctCount: r.correct_count, wrongCount: r.wrong_count },
-        ]),
-      );
-      // Results apply in order, so one session can mark a word wrong then right.
-      for (const r of dto.results) {
-        state.set(r.vocabularyId, nextReview(state.get(r.vocabularyId) ?? null, r.outcome, now));
-      }
-      const saved = [];
-      for (const id of ids) {
-        const s = state.get(id)!;
-        const row = (
-          await tx.query(
-            `INSERT INTO vocab_reviews (id, user_id, vocabulary_id, box, due_at, last_reviewed_at, correct_count, wrong_count)
-             VALUES ($1, $2, $3, $4, $5, now(), $6, $7)
-             ON CONFLICT (user_id, vocabulary_id) DO UPDATE SET
-               box = EXCLUDED.box, due_at = EXCLUDED.due_at, last_reviewed_at = now(),
-               correct_count = EXCLUDED.correct_count, wrong_count = EXCLUDED.wrong_count, updated_at = now()
-             RETURNING vocabulary_id, box, due_at`,
-            [generateId('rev'), user.id, id, s.box, s.dueAt, s.correctCount, s.wrongCount],
-          )
-        ).rows[0];
-        saved.push({ vocabularyId: row.vocabulary_id, box: row.box, dueAt: row.due_at });
-      }
-      return { saved };
-    });
+    const saved = await applyReviews(
+      this.db,
+      LESSON_REVIEWS,
+      user.id,
+      dto.results.map((r) => ({ wordId: r.vocabularyId, outcome: r.outcome })),
+    );
+    return { saved: saved.map((r) => ({ vocabularyId: r.wordId, box: r.box, dueAt: r.dueAt })) };
   }
 }

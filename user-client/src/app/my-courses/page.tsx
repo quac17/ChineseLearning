@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, CourseCard, EmptyState, LinkButton, Skeleton, Tabs } from '@/components/ui';
 import { formatClock } from '@/components/course/useCourseProgress';
+import { DueReviewCard } from '@/components/practice/shared';
 import { useAuth } from '@/context/AuthContext';
 import { apiRequest } from '@/lib/api';
 import { routes } from '@/lib/courses';
@@ -140,16 +141,20 @@ export default function MyCoursesPage() {
 
     if (items.length === 0) {
       return (
-        <EmptyState
-          title="Bạn chưa có khoá học nào"
-          action={
-            <LinkButton href={routes.catalog()} variant="accent">
-              Xem bài học thử
-            </LinkButton>
-          }
-        >
-          Bắt đầu bằng một bài học thử miễn phí, không cần thanh toán.
-        </EmptyState>
+        <>
+          {/* Words from free preview lessons can be due without any opened course. */}
+          <DueReviewCard hideWhenEmpty />
+          <EmptyState
+            title="Bạn chưa có khoá học nào"
+            action={
+              <LinkButton href={routes.catalog()} variant="accent">
+                Xem bài học thử
+              </LinkButton>
+            }
+          >
+            Bắt đầu bằng một bài học thử miễn phí, không cần thanh toán.
+          </EmptyState>
+        </>
       );
     }
 
@@ -177,6 +182,9 @@ export default function MyCoursesPage() {
             </LinkButton>
           </section>
         )}
+
+        {/* "Ôn từ đến hạn": due lesson words across the courses this learner studies. */}
+        <DueReviewCard />
 
         <Tabs<TabId>
           label="Lọc khoá học"

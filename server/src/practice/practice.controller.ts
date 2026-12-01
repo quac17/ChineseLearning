@@ -16,6 +16,13 @@ export class PracticeController {
     return this.practice.decks(user);
   }
 
+  /** Lesson words due today (the "Ôn từ đến hạn" card in My courses and the practice hub). */
+  @Get('due')
+  @UseGuards(JwtAuthGuard)
+  due(@CurrentUser() user: AuthUser) {
+    return this.practice.dueCount(user);
+  }
+
   /** ?lessonId=… (anyone who may watch the lesson) or ?due=true (logged in). */
   @Get('words')
   @UseGuards(OptionalJwtAuthGuard)

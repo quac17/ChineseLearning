@@ -7,18 +7,14 @@ import {
 import { Request, Response } from 'express';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { StorageService } from '../common/storage/storage.service';
-import { generateId, QuizMode, QuizQuestionKind, Role } from '../common/types/domain.types';
+import { QuizMode, QuizQuestionKind, Role } from '../common/types/domain.types';
 import { CoursesService } from '../courses/courses.service';
 import { DatabaseService } from '../database/database.service';
-import {
-  audioContentType,
-  AUDIO_FORMATS_MESSAGE,
-  audioVersionParam,
-  decodeUploadName,
-  serveAudioFile,
-} from '../vocabulary/audio-upload';
+import { audioVersionParam, serveAudioFile } from '../vocabulary/audio-upload';
+import { clearOverrideAudio, saveOverrideAudio } from '../vocabulary/word-store';
 import { SaveLessonQuizDto } from './dto/lesson-quiz.dto';
-import { normalizeQuizQuestion, QuizQuestionPayload } from './lesson-quiz.rules';
+import { QuizQuestionPayload } from './lesson-quiz.rules';
+import { LESSON_QUESTIONS, normalizeQuizQuestions, replaceQuizQuestions } from './quiz-store';
 
 export interface LessonQuizQuestionItem {
   id: string;
@@ -64,87 +60,12 @@ export class LessonQuizService {
   async save(lessonId: string, dto: SaveLessonQuizDto, user: AuthUser): Promise<LessonQuizConfig> {
     const lesson = await this.loadLesson(lessonId);
     await this.courses.assertCanManageCourse(lesson.course_id, user);
+    const normalized = normalizeQuizQuestions(dto.questions);
 
-    const normalized = dto.questions.map((q, i) => normalizeQuizQuestion(q, i));
-    const ids = normalized.map((q) => q.id).filter((id): id is string => Boolean(id));
-    if (new Set(ids).size !== ids.length) {
-      throw new BadRequestException('Danh sách có một câu hỏi bị gửi hai lần.');
-    }
-
-    const removedAudioKeys: string[] = [];
-    await this.db.withTransaction(async (tx) => {
-      await tx.query('UPDATE lessons SET quiz_mode = $1, updated_at = now() WHERE id = $2', [
-        dto.quizMode,
-        lessonId,
-      ]);
-
-      const vocabRows = (
-        await tx.query('SELECT id FROM lesson_vocabulary WHERE lesson_id = $1', [lessonId])
-      ).rows as Array<{ id: string }>;
-      const validVocabIds = new Set(vocabRows.map((r) => r.id));
-
-      const existingRows = (
-        await tx.query(
-          'SELECT id, audio_override, audio_storage_key FROM lesson_quiz_questions WHERE lesson_id = $1 FOR UPDATE',
-          [lessonId],
-        )
-      ).rows as Array<{ id: string; audio_override: boolean; audio_storage_key: string | null }>;
-      const existing = new Map(existingRows.map((r) => [r.id, r]));
-
-      const keep = ids.filter((id) => existing.has(id));
-      const keepSet = new Set(keep);
-      for (const row of existingRows) {
-        if (!keepSet.has(row.id) && row.audio_storage_key) {
-          removedAudioKeys.push(row.audio_storage_key);
-        }
-      }
-
-      await tx.query('DELETE FROM lesson_quiz_questions WHERE lesson_id = $1 AND NOT (id = ANY($2::varchar[]))', [
-        lessonId,
-        keep,
-      ]);
-
-      for (const [i, item] of normalized.entries()) {
-        const vocabId = item.vocabularyId && validVocabIds.has(item.vocabularyId) ? item.vocabularyId : null;
-        if (item.id && existing.has(item.id)) {
-          const prev = existing.get(item.id)!;
-          const nextOverride = item.audioOverride ?? prev.audio_override;
-          await tx.query(
-            `UPDATE lesson_quiz_questions
-             SET kind = $1, vocabulary_id = $2, prompt = $3, payload = $4::jsonb,
-                 audio_override = $5, sort_order = $6, updated_at = now()
-             WHERE id = $7 AND lesson_id = $8`,
-            [
-              item.kind,
-              vocabId,
-              item.prompt,
-              JSON.stringify(item.payload),
-              nextOverride,
-              i,
-              item.id,
-              lessonId,
-            ],
-          );
-        } else {
-          await tx.query(
-            `INSERT INTO lesson_quiz_questions
-               (id, lesson_id, kind, vocabulary_id, prompt, payload, audio_override, sort_order)
-             VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)`,
-            [
-              generateId('quizq'),
-              lessonId,
-              item.kind,
-              vocabId,
-              item.prompt,
-              JSON.stringify(item.payload),
-              Boolean(item.audioOverride),
-              i,
-            ],
-          );
-        }
-      }
+    const removedAudioKeys = await this.db.withTransaction(async (tx) => {
+      await tx.query('UPDATE lessons SET quiz_mode = $1, updated_at = now() WHERE id = $2', [dto.quizMode, lessonId]);
+      return replaceQuizQuestions(tx, LESSON_QUESTIONS, lessonId, normalized);
     });
-
     for (const key of removedAudioKeys) {
       await this.storage.deleteFile(key);
     }
@@ -168,66 +89,29 @@ export class LessonQuizService {
     }
     const lesson = await this.loadLesson(lessonId);
     await this.courses.assertCanManageCourse(lesson.course_id, user);
-
-    const existing = await this.db.queryOne(
-      'SELECT * FROM lesson_quiz_questions WHERE id = $1 AND lesson_id = $2',
-      [questionId, lessonId],
+    const updated = await saveOverrideAudio(
+      this.db,
+      this.storage,
+      LESSON_QUESTIONS,
+      lessonId,
+      questionId,
+      file,
+      'Không tìm thấy câu hỏi quiz trong bài học này.',
     );
-    if (!existing) {
-      throw new NotFoundException('Không tìm thấy câu hỏi quiz trong bài học này.');
-    }
-
-    const originalName = decodeUploadName(file.originalname);
-    const contentType = audioContentType(originalName);
-    if (!contentType) {
-      throw new BadRequestException(AUDIO_FORMATS_MESSAGE);
-    }
-
-    const key = this.storage.generateStorageKey('audio', originalName);
-    await this.storage.saveBuffer(key, file.buffer, contentType);
-
-    let updated: any;
-    try {
-      updated = await this.db.queryOne(
-        `UPDATE lesson_quiz_questions
-         SET audio_storage_key = $1, audio_mime_type = $2, audio_original_name = $3,
-             audio_override = TRUE, updated_at = now()
-         WHERE id = $4 AND lesson_id = $5
-         RETURNING *`,
-        [key, contentType, originalName.slice(0, 255), questionId, lessonId],
-      );
-    } catch (err) {
-      await this.storage.deleteFile(key);
-      throw err;
-    }
-
-    if (existing.audio_storage_key) {
-      await this.storage.deleteFile(existing.audio_storage_key);
-    }
     return this.mapRow(updated);
   }
 
   async removeAudio(lessonId: string, questionId: string, user: AuthUser): Promise<LessonQuizQuestionItem> {
     const lesson = await this.loadLesson(lessonId);
     await this.courses.assertCanManageCourse(lesson.course_id, user);
-
-    const existing = await this.db.queryOne(
-      'SELECT * FROM lesson_quiz_questions WHERE id = $1 AND lesson_id = $2',
-      [questionId, lessonId],
+    const updated = await clearOverrideAudio(
+      this.db,
+      this.storage,
+      LESSON_QUESTIONS,
+      lessonId,
+      questionId,
+      'Không tìm thấy câu hỏi quiz trong bài học này.',
     );
-    if (!existing) {
-      throw new NotFoundException('Không tìm thấy câu hỏi quiz trong bài học này.');
-    }
-
-    const updated = await this.db.queryOne(
-      `UPDATE lesson_quiz_questions
-       SET audio_storage_key = NULL, audio_mime_type = NULL, audio_original_name = NULL,
-           audio_override = FALSE, updated_at = now()
-       WHERE id = $1 AND lesson_id = $2
-       RETURNING *`,
-      [questionId, lessonId],
-    );
-    await this.storage.deleteFile(existing.audio_storage_key);
     return this.mapRow(updated);
   }
 
