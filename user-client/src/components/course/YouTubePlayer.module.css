@@ -108,3 +108,35 @@
   font-size: 12px;
   opacity: 0.9;
 }
+
+/* Phones: the bar fits 320px. The volume slider goes (phones use the hardware
+   buttons). */
+@media (max-width: 560px) {
+  .controls {
+    gap: 2px;
+    padding: 0 4px;
+  }
+  .vol {
+    display: none;
+  }
+  .seek {
+    min-width: 40px;
+  }
+  .time {
+    font-size: 11px;
+  }
+  .speed {
+    padding: 2px;
+  }
+}
+/* Touch screens (phones and tablets): 40px buttons, and a 16px speed menu
+   so iOS does not zoom in when it opens. */
+@media (max-width: 560px), (pointer: coarse) {
+  .ctrlBtn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .speed {
+    font-size: 16px;
+  }
+}

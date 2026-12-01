@@ -148,6 +148,12 @@
   height: 40px;
   width: auto;
   min-width: 180px;
+  /* A select sizes to its longest option (e.g. "Từ: 你好 (nǐ hǎo) — …"). */
+  max-width: 100%;
+}
+.quizCardHead > .filters {
+  min-width: 0;
+  max-width: 100%;
 }
 .filters input[type='search'] {
   min-width: 260px;
@@ -483,6 +489,70 @@
 .vocabTable td:first-child {
   padding-left: 14px;
 }
+/* Phones: one card per word instead of a seven-column table. Each cell shows
+   its column name (data-label); the card head is "Từ n" plus ↑ ↓ ×. */
+@media (max-width: 640px) {
+  .vocabTable,
+  .vocabTable tbody {
+    display: block;
+  }
+  .vocabTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .vocabTable tbody {
+    counter-reset: word;
+  }
+  .vocabTable tr {
+    counter-increment: word;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px 16px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .vocabTable tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .vocabTable td,
+  .vocabTable td:first-child {
+    display: block;
+    padding: 0;
+    border-bottom: 0;
+    min-width: 0;
+  }
+  .vocabTable td:nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+  .vocabTable td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .vocabTable .vocabActions {
+    order: -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .vocabTable .vocabActions::before {
+    content: 'Từ ' counter(word);
+    font-weight: 800;
+  }
+  .vocabTable .cell,
+  .vocabTable .audioCell {
+    min-width: 0;
+  }
+  .vocabTable .cellHint {
+    max-width: none;
+  }
+}
 .cell {
   width: 100%;
   min-width: 120px;
@@ -514,6 +584,25 @@
   color: var(--muted);
   max-width: 200px;
   overflow-wrap: anywhere;
+}
+/* 16px inputs on phones and tablets so iOS does not zoom in on focus. */
+@media (max-width: 760px), (pointer: coarse) {
+  .cell:not(.cellHan) {
+    font-size: 16px;
+  }
+}
+@media (max-width: 760px) {
+  /* 44px tap targets for the editor tabs and the "Sửa" links in tables. */
+  .tab {
+    display: inline-flex;
+    align-items: flex-end;
+    min-height: 44px;
+  }
+  .table .textLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
 }
 
 /* Vocabulary audio override & Manual quiz editor */

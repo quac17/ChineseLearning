@@ -331,6 +331,14 @@
   .lessonTitle {
     font-size: 20px;
   }
+  /* Bigger "Đã học" ticks for fingers (WCAG 2.5.8 minimum target). */
+  .tick {
+    width: 24px;
+    height: 24px;
+  }
+  .tick {
+    margin-top: 11px;
+  }
   .top {
     padding: 0 12px;
     gap: 10px;
