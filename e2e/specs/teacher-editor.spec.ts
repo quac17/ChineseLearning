@@ -94,6 +94,9 @@ test.describe('course editor', () => {
     const form = page.getByRole('complementary', { name: 'Thêm tài liệu' });
 
     await form.getByLabel('Tên tài liệu').fill('Giáo trình bài 1');
+    await form.getByRole('button', { name: 'Thêm link' }).click();
+    await form.getByLabel('Tên link 1 (không bắt buộc)').fill('Bài đọc thêm');
+    await form.getByLabel('Đường dẫn link 1').fill('https://example.com/paid');
     await form.getByLabel('Tệp tài liệu').setInputFiles({
       name: 'giao-trinh.docx',
       mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -103,6 +106,9 @@ test.describe('course editor', () => {
     await expect(page.getByText('Đã tải tài liệu lên')).toBeVisible();
 
     await form.getByLabel('Tên tài liệu').fill('Slide học thử');
+    await form.getByRole('button', { name: 'Thêm link' }).click();
+    await form.getByLabel('Tên link 1 (không bắt buộc)').fill('Slide mở');
+    await form.getByLabel('Đường dẫn link 1').fill('https://example.com/free');
     await form.getByLabel('Tệp tài liệu').setInputFiles({
       name: 'slide.pptx',
       mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -115,11 +121,32 @@ test.describe('course editor', () => {
     await expect(table.getByRole('row', { name: /Slide học thử/ })).toContainText('Học thử');
     await expect(table.getByRole('row', { name: /Giáo trình bài 1/ })).toContainText('Học viên có quyền');
 
+    await form.getByLabel('Tên tài liệu').fill('Chỉ có link');
+    await form.getByRole('button', { name: 'Thêm link' }).click();
+    await form.getByLabel('Đường dẫn link 1').fill('https://example.com/only-link');
+    await form.getByRole('button', { name: 'Thêm tài liệu' }).click();
+    await expect(page.getByText('Đã thêm tài liệu')).toBeVisible();
+    await expect(table.getByRole('row', { name: /Chỉ có link/ })).toContainText('Chỉ có link');
+
     const docs = (await (await (await apiAs('teacher')).get(`courses/${course.id}`)).json()).documents;
     const paid = docs.find((d: { title: string }) => d.title === 'Giáo trình bài 1');
     const free = docs.find((d: { title: string }) => d.title === 'Slide học thử');
+    expect(paid.links).toEqual([{ url: 'https://example.com/paid', label: 'Bài đọc thêm' }]);
+    expect(free.links).toEqual([{ url: 'https://example.com/free', label: 'Slide mở' }]);
+    const linksOnly = docs.find((d: { title: string }) => d.title === 'Chỉ có link');
+    expect(linksOnly).toMatchObject({
+      originalFileName: null,
+      downloadPath: null,
+      links: [{ url: 'https://example.com/only-link', label: 'example.com' }],
+    });
 
     const anon = await anonymousApi();
+    const anonDocs = (await (await anon.get(`courses/${course.id}`)).json()).documents;
+    expect(anonDocs.find((d: { id: string }) => d.id === paid.id).links).toEqual([]);
+    expect(anonDocs.find((d: { id: string }) => d.id === linksOnly.id).links).toEqual([]);
+    expect(anonDocs.find((d: { id: string }) => d.id === free.id).links).toEqual([
+      { url: 'https://example.com/free', label: 'Slide mở' },
+    ]);
     expect((await anon.get(`documents/${free.id}/download`)).status()).toBe(200);
     expect((await anon.get(`documents/${paid.id}/download`)).status()).toBe(403);
 

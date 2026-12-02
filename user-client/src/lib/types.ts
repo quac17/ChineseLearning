@@ -72,18 +72,27 @@ export interface CourseSection {
   lessonIds: string[];
 }
 
+/** An external academic link on a document. Hidden unless the viewer can download it. */
+export interface DocumentLink {
+  url: string;
+  label: string;
+}
+
 export interface CourseDocumentItem {
   id: string;
   courseId: string;
   title: string;
   description?: string | null;
-  originalFileName: string;
-  fileType: string;
-  fileSize: number;
+  /** Null when the document is only external links. */
+  originalFileName: string | null;
+  fileType: string | null;
+  fileSize: number | null;
   sortOrder?: number;
   isFree: boolean;
   canDownload: boolean;
   downloadPath?: string | null;
+  /** Empty when the viewer cannot download the document. */
+  links: DocumentLink[];
   createdAt: string;
 }
 

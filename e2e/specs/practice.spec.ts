@@ -111,6 +111,20 @@ test.describe('practice API', () => {
 });
 
 test.describe('lesson practice in the player', () => {
+  test('clicking Luyện tập mid-session returns to the mode picker', async ({ page }) => {
+    await newStudent(page.request);
+    await page.goto(player(SEED.hsk1FreeLesson));
+    await page.getByRole('tab', { name: 'Luyện tập' }).click();
+    await page.getByRole('button', { name: /^Quiz/ }).click();
+    await expect(page.getByText(/Câu 1 \/ \d+/)).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Luyện tập' }).click();
+    await expect(page.getByRole('button', { name: /^Flashcard/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Quiz/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Luyện viết/ })).toBeVisible();
+    await expect(page.getByText(/Câu 1 \/ \d+/)).toHaveCount(0);
+  });
+
   test('flashcards: flip, answer, and the forgotten word is due today', async ({ page }) => {
     await newStudent(page.request);
     await page.goto(player(SEED.hsk1FreeLesson));

@@ -15,6 +15,7 @@ import { useAuth } from '@/context/AuthContext';
 import { buildMediaUrl, formatFileSize } from '@/lib/api';
 import { BuyButton } from '@/components/course/BuyButton';
 import { courseOutline, hasSections, isOnSale, lessonDuration, previewLesson, routes, sectionHeading, sortedLessons } from '@/lib/courses';
+import { DocumentLinks } from '@/components/course/DocumentLinks';
 import { LessonPractice } from '@/components/practice/LessonPractice';
 import { PRACTICE_MODES, type PracticeMode } from '@/lib/practice';
 import { formatVnd } from '@/lib/programs';
@@ -126,6 +127,16 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
     setTab('practice');
     setPhoneTab('practice');
   };
+  // The tab itself is the way back to the mode picker, including a click while
+  // a quiz, flashcard or writing session is already open and unfinished.
+  const selectTab = (id: TabId) => {
+    if (id === 'practice') setPracticeMode(null);
+    setTab(id);
+  };
+  const selectPhoneTab = (id: PhoneTabId) => {
+    if (id === 'practice') setPracticeMode(null);
+    setPhoneTab(id);
+  };
   // ?practice=flashcards|quiz|writing (old /flashcards?lesson=… links land here) opens that session.
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get('practice') as PracticeMode | null;
@@ -230,7 +241,7 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                     label="Nội dung bài"
                     idPrefix="phone-tab"
                     value={phoneTab}
-                    onChange={setPhoneTab}
+                    onChange={selectPhoneTab}
                     items={[
                       { id: 'lessons', label: 'Bài giảng' },
                       { id: 'study', label: 'Từ vựng & tài liệu' },
@@ -302,7 +313,7 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                   label="Nội dung bài"
                   idPrefix="lesson-tab"
                   value={tab}
-                  onChange={setTab}
+                  onChange={selectTab}
                   items={[
                     ...(hasVocab ? [{ id: 'vocab' as const, label: `Từ vựng (${lesson.vocabularyCount})` }] : []),
                     ...(hasPractice ? [{ id: 'practice' as const, label: 'Luyện tập' }] : []),
@@ -557,27 +568,30 @@ function Documents({ course }: { course: CourseItem }) {
     <ul className={s.docs}>
       {course.documents.map((doc) => (
         <li key={doc.id} className={s.doc}>
-          <span style={{ display: 'flex', gap: 10, alignItems: 'center', minWidth: 0 }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', minWidth: 0 }}>
             <span className={s.muted}>
               <FileIcon size={18} />
             </span>
-            <span>
+            <div style={{ minWidth: 0 }}>
               {doc.title}
-              <span className={s.muted}>
-                {' '}
-                · .{doc.fileType.toUpperCase()} · {formatFileSize(doc.fileSize)}
-              </span>
-            </span>
-          </span>
+              {doc.fileType && (
+                <span className={s.muted}>
+                  {' '}
+                  · .{doc.fileType.toUpperCase()} · {formatFileSize(doc.fileSize)}
+                </span>
+              )}
+              {doc.canDownload && <DocumentLinks links={doc.links ?? []} />}
+            </div>
+          </div>
           {doc.canDownload && doc.downloadPath ? (
             <LinkButton href={buildMediaUrl(doc.downloadPath)} variant="outline" size="sm" download>
               Tải về
             </LinkButton>
-          ) : (
+          ) : !doc.canDownload ? (
             <span className={s.muted} style={{ display: 'flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }}>
               <LockIcon /> Đã khoá
             </span>
-          )}
+          ) : null}
         </li>
       ))}
     </ul>
