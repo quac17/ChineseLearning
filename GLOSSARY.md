@@ -10,7 +10,8 @@ listed synonyms in code, issues and test names.
 | **Lesson** (`lessons`) | Bài học / Bài giảng | One video inside a Course, either an Upload or a YouTube video. | video, episode |
 | **Free preview** (`is_free` on a lesson) | Học thử / Miễn phí | A lesson anyone can watch, used to sell the Course. | demo, trial |
 | **Free course** (`is_free` on a course) | Khoá học miễn phí | A Course whose every lesson is free. | |
-| **Document** (`course_documents`) | Tài liệu | A Word/PowerPoint file attached to a Course, downloadable with access. | attachment |
+| **Document** (`course_documents`) | Tài liệu | A Course attachment: a Word/PowerPoint file, one or more external links, or both. Opening it needs access. | attachment |
+| **Document link** (`course_documents.links`) | Link tài liệu | One or more http(s) URLs on a Document, pointing at other academic material. Shown only to someone who can open that Document. | external resource |
 | **Enrollment** (`course_enrollments`) | Quyền học khoá học | The row that grants a Student access to a Course (`can_view`). Created by a Teacher/Admin or by a paid Order. | subscription, purchase |
 | **Review** (`course_reviews`) | Đánh giá | 1–5 stars and an optional comment from a Student with access to a paid Course; one per Student and Course. The Teacher's answer is the **reply** (Trả lời); an Admin may **hide** (Ẩn) it with a reason. | rating (that is the admin-entered, sourced survey score), feedback, comment |
 | **Sourced rating** (`rating_value` + `rating_source`) | Điểm khảo sát (kèm nguồn) | A score an Admin enters only together with its real source (e.g. an offline survey). Never merged with Reviews. | |

@@ -200,6 +200,26 @@
   flex-direction: column;
   gap: 14px;
 }
+.linkField {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.linkField legend {
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0;
+}
+.linkRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
 
 /* Course editor --------------------------------------------------------------- */
 .editorHead {

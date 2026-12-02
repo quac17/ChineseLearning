@@ -124,17 +124,20 @@ CREATE TABLE IF NOT EXISTS course_documents (
   course_id VARCHAR(64) NOT NULL,
   title VARCHAR(255) NOT NULL,
   description TEXT,
-  original_file_name VARCHAR(255) NOT NULL,
-  storage_key TEXT NOT NULL,
-  file_type VARCHAR(20) NOT NULL,
-  mime_type VARCHAR(150) NOT NULL,
-  file_size INTEGER NOT NULL DEFAULT 0,
+  original_file_name VARCHAR(255),
+  storage_key TEXT,
+  file_type VARCHAR(20),
+  mime_type VARCHAR(150),
+  file_size INTEGER,
   sort_order INTEGER NOT NULL DEFAULT 0,
   is_free BOOLEAN NOT NULL DEFAULT false,
+  links JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT course_documents_pkey PRIMARY KEY (id),
-  CONSTRAINT course_documents_course_id_fkey FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE
+  CONSTRAINT course_documents_course_id_fkey FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+  CONSTRAINT course_documents_links_check CHECK (jsonb_typeof(links) = 'array'),
+  CONSTRAINT course_documents_has_content_check CHECK (storage_key IS NOT NULL OR jsonb_array_length(links) > 0)
 );
 
 CREATE TABLE IF NOT EXISTS course_enrollments (

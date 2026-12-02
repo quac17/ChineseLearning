@@ -46,6 +46,13 @@ function getDocUploadDir() {
 export class DocumentsController {
   constructor(private readonly documentsService: DocumentsService) {}
 
+  @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN, Role.TEACHER)
+  create(@Body() dto: UploadDocumentDto, @CurrentUser() user: AuthUser) {
+    return this.documentsService.create(dto, undefined, user);
+  }
+
   @Post('upload')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ADMIN, Role.TEACHER)

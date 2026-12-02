@@ -11,6 +11,7 @@ import { CoursesService } from '../courses/courses.service';
 import { contentDisposition, StorageService } from '../common/storage/storage.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { generateId } from '../common/types/domain.types';
+import { DocumentLink, normalizeDocumentLinks } from './document-links';
 import { UpdateDocumentDto, UploadDocumentDto } from './dto/document.dto';
 
 @Injectable()
@@ -23,29 +24,37 @@ export class DocumentsService {
 
   async create(
     dto: UploadDocumentDto,
-    file: Express.Multer.File,
+    file: Express.Multer.File | undefined,
     user: AuthUser,
   ) {
-    if (!file) {
-      throw new BadRequestException(
-        'Vui lòng chọn tệp tài liệu định dạng .doc, .docx, .ppt hoặc .pptx',
-      );
-    }
+    const links = normalizeDocumentLinks(dto.links);
+    this.assertHasContent(Boolean(file), links);
 
-    const storageKey = `documents/${file.filename}`;
-    try {
+    let storageKey: string | null = null;
+    let originalFileName: string | null = null;
+    let ext: string | null = null;
+    let mimeType: string | null = null;
+    let fileSize: number | null = null;
+
+    if (file) {
+      storageKey = `documents/${file.filename}`;
+      try {
+        await this.coursesService.assertCanManageCourse(dto.courseId, user);
+        // On `gcs` multer only wrote a scratch copy: move it into the bucket.
+        await this.storage.persistUpload(storageKey, file.path, file.mimetype || 'application/octet-stream');
+      } catch (err) {
+        await this.storage.deleteFile(storageKey);
+        throw err;
+      }
+      ext = path.extname(file.originalname).toLowerCase().replace('.', '');
+      originalFileName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+      mimeType = file.mimetype || 'application/octet-stream';
+      fileSize = file.size;
+    } else {
       await this.coursesService.assertCanManageCourse(dto.courseId, user);
-      // On `gcs` multer only wrote a scratch copy: move it into the bucket.
-      await this.storage.persistUpload(storageKey, file.path, file.mimetype || 'application/octet-stream');
-    } catch (err) {
-      await this.storage.deleteFile(storageKey);
-      throw err;
     }
 
     const id = generateId('doc');
-    const ext = path.extname(file.originalname).toLowerCase().replace('.', '');
-    const originalFileName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-
     const maxRow = await this.db.queryOne(
       'SELECT COALESCE(MAX(sort_order), -1)::int AS max_order FROM course_documents WHERE course_id = $1',
       [dto.courseId],
@@ -54,8 +63,8 @@ export class DocumentsService {
 
     return this.db.queryOne(
       `INSERT INTO course_documents
-         (id, course_id, title, description, original_file_name, storage_key, file_type, mime_type, file_size, sort_order, is_free)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         (id, course_id, title, description, original_file_name, storage_key, file_type, mime_type, file_size, sort_order, is_free, links)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
        RETURNING *`,
       [
         id,
@@ -65,10 +74,11 @@ export class DocumentsService {
         originalFileName,
         storageKey,
         ext,
-        file.mimetype || 'application/octet-stream',
-        file.size,
+        mimeType,
+        fileSize,
         nextOrder,
         dto.isFree ?? false,
+        JSON.stringify(links),
       ],
     );
   }
@@ -98,6 +108,12 @@ export class DocumentsService {
     if (dto.isFree !== undefined) {
       sets.push(`is_free = $${idx++}`);
       params.push(dto.isFree);
+    }
+    if (dto.links !== undefined) {
+      const links = normalizeDocumentLinks(dto.links);
+      this.assertHasContent(Boolean(doc.storage_key), links);
+      sets.push(`links = $${idx++}::jsonb`);
+      params.push(JSON.stringify(links));
     }
 
     params.push(id);
@@ -140,6 +156,10 @@ export class DocumentsService {
       }
     }
 
+    if (!doc.storage_key) {
+      throw new NotFoundException('Tài liệu này không có tệp để tải.');
+    }
+
     const contentType = doc.mime_type || 'application/octet-stream';
 
     // Bucket: redirect to a short-lived signed URL that downloads under the original name.
@@ -170,8 +190,15 @@ export class DocumentsService {
     }
 
     await this.coursesService.assertCanManageCourse(doc.course_id, user);
-    await this.storage.deleteFile(doc.storage_key);
+    if (doc.storage_key) await this.storage.deleteFile(doc.storage_key);
     await this.db.query('DELETE FROM course_documents WHERE id = $1', [id]);
     return { deleted: true, id };
+  }
+
+  /** A document is a file, one or more links, or both. */
+  private assertHasContent(hasFile: boolean, links: DocumentLink[]) {
+    if (!hasFile && links.length === 0) {
+      throw new BadRequestException('Hãy tải một tệp hoặc thêm ít nhất một link tài liệu.');
+    }
   }
 }
