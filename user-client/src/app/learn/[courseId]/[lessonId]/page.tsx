@@ -16,7 +16,7 @@ import { buildMediaUrl, formatFileSize } from '@/lib/api';
 import { BuyButton } from '@/components/course/BuyButton';
 import { courseOutline, hasSections, isOnSale, lessonDuration, previewLesson, routes, sectionHeading, sortedLessons } from '@/lib/courses';
 import { DocumentLinks } from '@/components/course/DocumentLinks';
-import { LessonPractice } from '@/components/practice/LessonPractice';
+import { LessonPractice, type LessonPracticeMode } from '@/components/practice/LessonPractice';
 import { PRACTICE_MODES, type PracticeMode } from '@/lib/practice';
 import { formatVnd } from '@/lib/programs';
 import { PHONE_QUERY, useMediaQuery } from '@/lib/useMediaQuery';
@@ -119,37 +119,55 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
   // "Luyện tập theo bài": flashcards, quiz and writing of this lesson, in the player.
   const practiceWords = lesson0.vocabularyCount ?? 0;
   const manualQuiz = lesson0.quizMode === 'MANUAL' ? lesson0.quizQuestionCount ?? 0 : 0;
-  const hasPractice = lesson0.canWatch && (practiceWords > 0 || manualQuiz > 0);
-  const [practiceMode, setPracticeMode] = useState<PracticeMode | null>(null);
+  const lessonLinks = lesson0.canWatch ? lesson0.links ?? [] : [];
+  const hasPractice = lesson0.canWatch && (practiceWords > 0 || manualQuiz > 0 || lessonLinks.length > 0);
+  const [practiceMode, setPracticeMode] = useState<LessonPracticeMode | null>(null);
   useEffect(() => setPracticeMode(null), [lesson0.id]);
-  const openPractice = (mode: PracticeMode | null) => {
-    setPracticeMode(mode);
+  const changePracticeMode = (nextMode: LessonPracticeMode | null) => {
+    setPracticeMode(nextMode);
+    if (nextMode === null && typeof window !== 'undefined' && window.location.search.includes('practice=')) {
+      const params = new URLSearchParams(window.location.search);
+      params.delete('practice');
+      const qs = params.toString();
+      window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+    }
+  };
+  const openPractice = (mode: LessonPracticeMode | null) => {
+    changePracticeMode(mode);
     setTab('practice');
     setPhoneTab('practice');
   };
   // The tab itself is the way back to the mode picker, including a click while
   // a quiz, flashcard or writing session is already open and unfinished.
   const selectTab = (id: TabId) => {
-    if (id === 'practice') setPracticeMode(null);
+    if (id === 'practice') changePracticeMode(null);
     setTab(id);
   };
   const selectPhoneTab = (id: PhoneTabId) => {
-    if (id === 'practice') setPracticeMode(null);
+    if (id === 'practice') changePracticeMode(null);
     setPhoneTab(id);
   };
-  // ?practice=flashcards|quiz|writing (old /flashcards?lesson=… links land here) opens that session.
+  // ?practice=flashcards|quiz|writing|links (old /flashcards?lesson=… links land here) opens that session.
   useEffect(() => {
-    const wanted = new URLSearchParams(window.location.search).get('practice') as PracticeMode | null;
-    if (hasPractice && wanted && PRACTICE_MODES.includes(wanted)) openPractice(wanted);
+    const wanted = new URLSearchParams(window.location.search).get('practice') as LessonPracticeMode | null;
+    if (
+      hasPractice &&
+      wanted &&
+      (PRACTICE_MODES.includes(wanted as PracticeMode) || (wanted === 'links' && lessonLinks.length > 0))
+    ) {
+      openPractice(wanted);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lesson0.id, hasPractice]);
   const practice = (
     <LessonPractice
       lessonId={lesson0.id}
+      lessonTitle={lesson0.title}
       wordCount={practiceWords}
       manualQuizCount={manualQuiz}
+      links={lessonLinks}
       mode={practiceMode}
-      onModeChange={setPracticeMode}
+      onModeChange={changePracticeMode}
     />
   );
   const phone = useMediaQuery(PHONE_QUERY);
@@ -282,7 +300,7 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                   ) : (
                     <div className={s.study}>
                       {lesson.description?.trim() && <p>{lesson.description.trim()}</p>}
-                      {!hasVocab && hasPractice && (
+                      {!hasVocab && manualQuiz > 0 && (
                         <div>
                           <Button variant="outline" size="sm" onClick={() => openPractice('quiz')}>
                             Làm Quiz bài này ({manualQuiz} câu)
@@ -347,7 +365,7 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                   ) : (
                     <div>
                       <p>{lesson.description?.trim() || 'Bài học này chưa có mô tả.'}</p>
-                      {hasPractice && !hasVocab && (
+                      {!hasVocab && manualQuiz > 0 && (
                         <div style={{ marginTop: 12 }}>
                           <Button variant="outline" size="sm" onClick={() => openPractice('quiz')}>
                             Làm Quiz bài này ({manualQuiz} câu)

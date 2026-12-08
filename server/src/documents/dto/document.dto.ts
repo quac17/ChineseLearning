@@ -26,7 +26,7 @@ function parseLinks(value: unknown): unknown {
 }
 
 /** Nested validation only accepts class instances, so a parsed JSON array is instantiated here. */
-function asLinkDtos(value: unknown): unknown {
+export function asLinkDtos(value: unknown): unknown {
   const parsed = parseLinks(value);
   if (!Array.isArray(parsed)) return parsed;
   return plainToInstance(DocumentLinkDto, parsed);

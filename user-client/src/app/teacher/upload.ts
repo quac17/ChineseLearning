@@ -70,6 +70,7 @@ export interface VideoLessonFields {
   isFree: boolean;
   /** Only sent when the course has sections; '' = no section. */
   sectionId?: string;
+  links?: { url: string; label: string }[];
 }
 
 /**
@@ -112,6 +113,7 @@ export async function uploadLessonVideo<T>(opts: {
   fd.append('durationMinutes', fields.durationMinutes === null ? '' : String(fields.durationMinutes));
   fd.append('isFree', String(fields.isFree));
   if (fields.sectionId !== undefined) fd.append('sectionId', fields.sectionId);
+  if (fields.links !== undefined) fd.append('links', JSON.stringify(fields.links));
   fd.append('file', file);
   return uploadWithProgress<T>(
     lessonId ? `/lessons/${lessonId}/upload` : '/lessons/upload',
