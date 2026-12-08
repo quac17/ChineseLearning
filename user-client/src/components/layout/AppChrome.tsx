@@ -11,6 +11,7 @@ import { SiteHeader } from './SiteHeader';
 const TEACHER_NAV = [
   { href: '/teacher', label: 'Tổng quan' },
   { href: '/teacher/courses', label: 'Khoá học' },
+  { href: '/teacher/practice-sets', label: 'Bộ đề chung' },
 ];
 
 const ADMIN_NAV = [
@@ -18,6 +19,7 @@ const ADMIN_NAV = [
   { href: '/admin/users', label: 'Người dùng' },
   { href: '/admin/programs', label: 'Chương trình' },
   { href: '/admin/courses', label: 'Khoá học' },
+  { href: '/admin/practice-sets', label: 'Bộ đề chung' },
   ...(FEATURE_PAYOS_ENABLED ? [{ href: '/admin/prices', label: 'Giá khoá học' }] : []),
   { href: '/admin/ratings', label: 'Đánh giá & học viên' },
   { href: '/admin/reviews', label: 'Kiểm duyệt đánh giá' },

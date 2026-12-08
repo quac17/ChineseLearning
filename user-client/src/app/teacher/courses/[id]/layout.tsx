@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, EmptyState, LinkButton, Skeleton } from '@/components/ui';
 import { StatePage } from '@/components/layout/StatePage';
 import { useAuth } from '@/context/AuthContext';
 import { apiRequest } from '@/lib/api';
+import { useScrollCurrentIntoView } from '@/lib/useScrollCurrentIntoView';
 import type { CourseItem } from '@/lib/types';
 import { EDITOR_TABS, StatusBadge, editorHref } from '../../shared';
 import s from '../../teacher.module.css';
@@ -35,6 +36,10 @@ export default function CourseEditorLayout({ children, params }: { children: Rea
   const setCourse = useCallback((update: (c: CourseItem) => CourseItem) => {
     setCourseState((c) => (c ? update(c) : c));
   }, []);
+
+  // On phones the tabs scroll sideways: keep the open tab in view (the nav renders once the course loads).
+  const tabsRef = useRef<HTMLElement>(null);
+  useScrollCurrentIntoView(tabsRef, `${pathname}|${course ? 'loaded' : ''}`);
 
   if (error && !course) {
     return (
@@ -89,7 +94,7 @@ export default function CourseEditorLayout({ children, params }: { children: Rea
               Review khoá học
             </LinkButton>
           </div>
-          <nav className={s.tabs} aria-label="Phần của khoá học">
+          <nav ref={tabsRef} className={s.tabs} aria-label="Phần của khoá học">
             {EDITOR_TABS.map((t) => {
               const href = editorHref(course.id, t.id);
               return (

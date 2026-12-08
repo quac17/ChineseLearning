@@ -150,5 +150,7 @@ Mật khẩu mọi tài khoản demo: `Demo@123`.
 | `hv06@demo.chineselearner.vn` | Học viên | Tài khoản bị khoá: không đăng nhập được |
 
 Ngoài ra Học sinh A được thêm HSK 2, và "YCT 3 – Sắp ra mắt" là khoá chưa có bài.
+Menu Flashcard / Quiz có 2 bộ đề chung đã xuất bản: "Số đếm 1–10" (quiz tự động, của
+`teacher@chineselearner.vn`) và "Chào hỏi và cảm ơn" (5 câu quiz thủ công, của `gv.minh@…`).
 
 Xem thêm hướng dẫn chi tiết tại [tmp/HUONG-DAN-CHAY-LOCAL.md](./tmp/HUONG-DAN-CHAY-LOCAL.md) và [tmp/HUONG-DAN-DEPLOY-GCP.md](./tmp/HUONG-DAN-DEPLOY-GCP.md).

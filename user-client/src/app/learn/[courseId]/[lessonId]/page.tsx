@@ -15,15 +15,17 @@ import { useAuth } from '@/context/AuthContext';
 import { buildMediaUrl, formatFileSize } from '@/lib/api';
 import { BuyButton } from '@/components/course/BuyButton';
 import { courseOutline, hasSections, isOnSale, lessonDuration, previewLesson, routes, sectionHeading, sortedLessons } from '@/lib/courses';
-import { practiceRoutes } from '@/lib/practice';
+import { DocumentLinks } from '@/components/course/DocumentLinks';
+import { LessonPractice } from '@/components/practice/LessonPractice';
+import { PRACTICE_MODES, type PracticeMode } from '@/lib/practice';
 import { formatVnd } from '@/lib/programs';
 import { PHONE_QUERY, useMediaQuery } from '@/lib/useMediaQuery';
 import type { CourseItem, LessonItem } from '@/lib/types';
 import s from '../../player.module.css';
 
-type TabId = 'vocab' | 'overview' | 'docs' | 'notes' | 'qa';
+type TabId = 'vocab' | 'practice' | 'overview' | 'docs' | 'notes' | 'qa';
 /** Phone tabs (docs/design/canvas/AppPlayer.dc.html). */
-type PhoneTabId = 'lessons' | 'study' | 'talk';
+type PhoneTabId = 'lessons' | 'study' | 'practice' | 'talk';
 
 export default function LessonPage() {
   const { courseId, lessonId } = useParams<{ courseId: string; lessonId: string }>();
@@ -110,10 +112,46 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
   // Moving to another lesson reuses this component: reset the tab for it.
   useEffect(() => setTab(hasVocab ? 'vocab' : 'overview'), [lesson0.id, hasVocab]);
   const [phoneTab, setPhoneTab] = useState<PhoneTabId>('lessons');
-  // Notes and Q&A only exist for a lesson the learner can watch.
+  // Notes, Q&A and practice only exist for a lesson the learner can watch.
   useEffect(() => {
-    if (!lesson0.canWatch) setPhoneTab((t) => (t === 'talk' ? 'lessons' : t));
+    if (!lesson0.canWatch) setPhoneTab((t) => (t === 'talk' || t === 'practice' ? 'lessons' : t));
   }, [lesson0.id, lesson0.canWatch]);
+  // "Luyện tập theo bài": flashcards, quiz and writing of this lesson, in the player.
+  const practiceWords = lesson0.vocabularyCount ?? 0;
+  const manualQuiz = lesson0.quizMode === 'MANUAL' ? lesson0.quizQuestionCount ?? 0 : 0;
+  const hasPractice = lesson0.canWatch && (practiceWords > 0 || manualQuiz > 0);
+  const [practiceMode, setPracticeMode] = useState<PracticeMode | null>(null);
+  useEffect(() => setPracticeMode(null), [lesson0.id]);
+  const openPractice = (mode: PracticeMode | null) => {
+    setPracticeMode(mode);
+    setTab('practice');
+    setPhoneTab('practice');
+  };
+  // The tab itself is the way back to the mode picker, including a click while
+  // a quiz, flashcard or writing session is already open and unfinished.
+  const selectTab = (id: TabId) => {
+    if (id === 'practice') setPracticeMode(null);
+    setTab(id);
+  };
+  const selectPhoneTab = (id: PhoneTabId) => {
+    if (id === 'practice') setPracticeMode(null);
+    setPhoneTab(id);
+  };
+  // ?practice=flashcards|quiz|writing (old /flashcards?lesson=… links land here) opens that session.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('practice') as PracticeMode | null;
+    if (hasPractice && wanted && PRACTICE_MODES.includes(wanted)) openPractice(wanted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lesson0.id, hasPractice]);
+  const practice = (
+    <LessonPractice
+      lessonId={lesson0.id}
+      wordCount={practiceWords}
+      manualQuizCount={manualQuiz}
+      mode={practiceMode}
+      onModeChange={setPracticeMode}
+    />
+  );
   const phone = useMediaQuery(PHONE_QUERY);
   // The uploaded video element, so notes can read and jump to its time.
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -203,10 +241,11 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                     label="Nội dung bài"
                     idPrefix="phone-tab"
                     value={phoneTab}
-                    onChange={setPhoneTab}
+                    onChange={selectPhoneTab}
                     items={[
                       { id: 'lessons', label: 'Bài giảng' },
                       { id: 'study', label: 'Từ vựng & tài liệu' },
+                      ...(hasPractice ? [{ id: 'practice' as const, label: 'Luyện tập' }] : []),
                       ...(lesson.canWatch ? [{ id: 'talk' as const, label: 'Ghi chú & hỏi đáp' }] : []),
                     ]}
                   />
@@ -218,7 +257,9 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                   aria-labelledby={`phone-tab-${phoneTab}`}
                   tabIndex={0}
                 >
-                  {phoneTab === 'talk' && lesson.canWatch ? (
+                  {phoneTab === 'practice' && hasPractice ? (
+                    <div className={s.study}>{practice}</div>
+                  ) : phoneTab === 'talk' && lesson.canWatch ? (
                     <div className={s.study}>
                       <section aria-labelledby="talk-notes">
                         <h2 id="talk-notes" className={s.studyHead}>
@@ -241,11 +282,11 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                   ) : (
                     <div className={s.study}>
                       {lesson.description?.trim() && <p>{lesson.description.trim()}</p>}
-                      {!hasVocab && lesson.canWatch && lesson.quizMode === 'MANUAL' && (lesson.quizQuestionCount ?? 0) > 0 && (
+                      {!hasVocab && hasPractice && (
                         <div>
-                          <LinkButton href={practiceRoutes.quiz({ lessonId: lesson.id })} variant="outline" size="sm">
-                            Làm Quiz bài này ({lesson.quizQuestionCount} câu)
-                          </LinkButton>
+                          <Button variant="outline" size="sm" onClick={() => openPractice('quiz')}>
+                            Làm Quiz bài này ({manualQuiz} câu)
+                          </Button>
                         </div>
                       )}
                       {hasVocab && (
@@ -253,7 +294,7 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                           <h2 id="study-vocab" className={s.studyHead}>
                             Từ vựng ({lesson.vocabularyCount})
                           </h2>
-                          <VocabularyList lessonId={lesson.id} />
+                          <VocabularyList lessonId={lesson.id} onPractice={openPractice} />
                         </section>
                       )}
                       <section aria-labelledby="study-docs">
@@ -272,9 +313,10 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                   label="Nội dung bài"
                   idPrefix="lesson-tab"
                   value={tab}
-                  onChange={setTab}
+                  onChange={selectTab}
                   items={[
                     ...(hasVocab ? [{ id: 'vocab' as const, label: `Từ vựng (${lesson.vocabularyCount})` }] : []),
+                    ...(hasPractice ? [{ id: 'practice' as const, label: 'Luyện tập' }] : []),
                     { id: 'overview', label: 'Tổng quan' },
                     { id: 'docs', label: `Tài liệu (${course.documents.length})` },
                     ...(lesson.canWatch
@@ -293,7 +335,9 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                   tabIndex={0}
                 >
                   {tab === 'vocab' && hasVocab ? (
-                    <VocabularyList lessonId={lesson.id} />
+                    <VocabularyList lessonId={lesson.id} onPractice={openPractice} />
+                  ) : tab === 'practice' && hasPractice ? (
+                    practice
                   ) : tab === 'docs' ? (
                     <Documents course={course} />
                   ) : tab === 'notes' && lesson.canWatch ? (
@@ -303,11 +347,11 @@ function Player({ course, lessons, index }: { course: CourseItem; lessons: Lesso
                   ) : (
                     <div>
                       <p>{lesson.description?.trim() || 'Bài học này chưa có mô tả.'}</p>
-                      {lesson.canWatch && lesson.quizMode === 'MANUAL' && (lesson.quizQuestionCount ?? 0) > 0 && !hasVocab && (
+                      {hasPractice && !hasVocab && (
                         <div style={{ marginTop: 12 }}>
-                          <LinkButton href={practiceRoutes.quiz({ lessonId: lesson.id })} variant="outline" size="sm">
-                            Làm Quiz bài này ({lesson.quizQuestionCount} câu)
-                          </LinkButton>
+                          <Button variant="outline" size="sm" onClick={() => openPractice('quiz')}>
+                            Làm Quiz bài này ({manualQuiz} câu)
+                          </Button>
                         </div>
                       )}
                     </div>
@@ -524,27 +568,30 @@ function Documents({ course }: { course: CourseItem }) {
     <ul className={s.docs}>
       {course.documents.map((doc) => (
         <li key={doc.id} className={s.doc}>
-          <span style={{ display: 'flex', gap: 10, alignItems: 'center', minWidth: 0 }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', minWidth: 0 }}>
             <span className={s.muted}>
               <FileIcon size={18} />
             </span>
-            <span>
+            <div style={{ minWidth: 0 }}>
               {doc.title}
-              <span className={s.muted}>
-                {' '}
-                · .{doc.fileType.toUpperCase()} · {formatFileSize(doc.fileSize)}
-              </span>
-            </span>
-          </span>
+              {doc.fileType && (
+                <span className={s.muted}>
+                  {' '}
+                  · .{doc.fileType.toUpperCase()} · {formatFileSize(doc.fileSize)}
+                </span>
+              )}
+              {doc.canDownload && <DocumentLinks links={doc.links ?? []} />}
+            </div>
+          </div>
           {doc.canDownload && doc.downloadPath ? (
             <LinkButton href={buildMediaUrl(doc.downloadPath)} variant="outline" size="sm" download>
               Tải về
             </LinkButton>
-          ) : (
+          ) : !doc.canDownload ? (
             <span className={s.muted} style={{ display: 'flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }}>
               <LockIcon /> Đã khoá
             </span>
-          )}
+          ) : null}
         </li>
       ))}
     </ul>

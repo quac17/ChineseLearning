@@ -328,8 +328,14 @@
   padding: 28px 32px;
 }
 @media (max-width: 900px) {
+  /* Nav on top, page below. A column (not wrapped rows) so a short page does
+     not stretch the nav row to fill the screen. */
+  .shell {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
   .side {
-    flex: 1 1 100%;
+    flex: none;
     flex-direction: row;
     align-items: center;
     height: auto;
@@ -355,6 +361,7 @@
     padding-top: 0;
   }
   .content {
+    flex: 1 0 auto;
     padding: 20px 16px;
   }
 }

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Badge, EmptyState, LinkButton, Rating, Skeleton } from '@/components/ui';
+import { DocumentLinks } from '@/components/course/DocumentLinks';
 import { FileIcon, LockIcon, PlayIcon } from '@/components/course/icons';
 import { useCourse } from '@/components/course/useCourse';
 import { useAuth } from '@/context/AuthContext';
@@ -170,28 +171,31 @@ function CourseDetail({ course }: { course: CourseItem }) {
               <ul className={s.docs}>
                 {course.documents.map((doc) => (
                   <li key={doc.id} className={s.doc}>
-                    <span className={s.lessonTitle}>
+                    <div className={s.lessonTitle}>
                       <span className={s.icon}>
                         <FileIcon size={18} />
                       </span>
-                      <span className={s.docName}>
+                      <div className={s.docName}>
                         <b>{doc.title}</b>
-                        <span>
-                          .{doc.fileType.toUpperCase()} · {formatFileSize(doc.fileSize)}
-                          {doc.isFree && !course.hasAccess ? ' · Miễn phí' : ''}
-                        </span>
-                      </span>
-                    </span>
+                        {(doc.fileType || (doc.isFree && !course.hasAccess)) && (
+                          <span>
+                            {doc.fileType ? `.${doc.fileType.toUpperCase()} · ${formatFileSize(doc.fileSize)}` : null}
+                            {doc.isFree && !course.hasAccess ? ' · Miễn phí' : ''}
+                          </span>
+                        )}
+                        {doc.canDownload && <DocumentLinks links={doc.links ?? []} />}
+                      </div>
+                    </div>
                     {doc.canDownload && doc.downloadPath ? (
                       <LinkButton href={buildMediaUrl(doc.downloadPath)} variant="outline" size="sm" download>
                         Tải về
                       </LinkButton>
-                    ) : (
+                    ) : !doc.canDownload ? (
                       <span className={s.lessonSide}>
                         <LockIcon />
                         <span>Đã khoá</span>
                       </span>
-                    )}
+                    ) : null}
                   </li>
                 ))}
               </ul>

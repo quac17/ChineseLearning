@@ -15,6 +15,7 @@ import { buildOutline } from './course-outline';
 import { checkRating } from './course-proof';
 import { reviewSummary } from '../reviews/reviews.rules';
 import { COVER_CONTENT_TYPES, CoverImageType, detectImageType, normalizeOutcomes, sumDurationMinutes } from './course-meta';
+import { documentLinksForViewer } from '../documents/document-links';
 
 /** Public cover path with a version from the storage key, so a new upload is never served from cache. */
 function coverPath(courseId: string, coverKey: string | null | undefined): string | null {
@@ -193,7 +194,8 @@ export class CoursesService {
         sortOrder: doc.sort_order ?? 0,
         isFree: doc.is_free,
         canDownload,
-        downloadPath: canDownload ? `/documents/${doc.id}/download` : null,
+        downloadPath: canDownload && doc.storage_key ? `/documents/${doc.id}/download` : null,
+        links: documentLinksForViewer(doc.links, canDownload),
         createdAt: doc.created_at,
       };
     });

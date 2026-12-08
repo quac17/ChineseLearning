@@ -16,6 +16,7 @@
 -- (server/db/scripts/db-cli.ts + scripts/demo/make-videos.mjs).
 -- ============================================================================
 
+DELETE FROM practice_sets WHERE id LIKE 'demo-%';
 DELETE FROM course_enrollments WHERE id LIKE 'demo-%';
 DELETE FROM course_documents WHERE id LIKE 'demo-%';
 DELETE FROM lessons WHERE id LIKE 'demo-%';
@@ -220,3 +221,41 @@ INSERT INTO course_enrollments (id, course_id, student_id, granted_by_id, can_vi
   ('demo-e-03-easy2', 'demo-course-easy2', 'demo-student-03', 'user-teacher-01', TRUE, NULL),
   ('demo-e-04-hsk2', 'demo-course-hsk2', 'demo-student-04', 'demo-teacher-minh', FALSE, 'Đã thu hồi quyền (dữ liệu demo).'),
   ('demo-e-a-hsk2', 'demo-course-hsk2', 'user-student-a', 'user-admin-01', TRUE, 'Học sinh A học tiếp HSK 2 (dữ liệu demo).');
+
+-- ---------------------------------------------------------------------------
+-- General practice sets ("Bộ đề chung", #86): free on /flashcards and /quiz.
+-- One AUTO set from its words, one MANUAL set with one question of each kind.
+-- ---------------------------------------------------------------------------
+INSERT INTO practice_sets (id, title, description, module, owner_id, is_published, quiz_mode, sort_order) VALUES
+  ('demo-pset-numbers', 'Số đếm 1–10', 'Mười con số đầu tiên, có câu ví dụ để luyện đọc (dữ liệu demo).', 'easy', 'user-teacher-01', TRUE, 'AUTO', 0),
+  ('demo-pset-greetings', 'Chào hỏi và cảm ơn', 'Các câu chào, cảm ơn, xin lỗi hay dùng nhất (dữ liệu demo).', 'hsk', 'demo-teacher-minh', TRUE, 'MANUAL', 1);
+
+INSERT INTO practice_set_words (id, set_id, hanzi, pinyin, meaning_vi, example_zh, example_vi, sort_order) VALUES
+  ('demo-psw-num-01', 'demo-pset-numbers', '一', 'yī', 'một', '我有一个哥哥。', 'Tôi có một anh trai.', 0),
+  ('demo-psw-num-02', 'demo-pset-numbers', '二', 'èr', 'hai', NULL, NULL, 1),
+  ('demo-psw-num-03', 'demo-pset-numbers', '三', 'sān', 'ba', '我们三个人。', 'Chúng tôi ba người.', 2),
+  ('demo-psw-num-04', 'demo-pset-numbers', '四', 'sì', 'bốn', NULL, NULL, 3),
+  ('demo-psw-num-05', 'demo-pset-numbers', '五', 'wǔ', 'năm', NULL, NULL, 4),
+  ('demo-psw-num-06', 'demo-pset-numbers', '六', 'liù', 'sáu', NULL, NULL, 5),
+  ('demo-psw-num-07', 'demo-pset-numbers', '七', 'qī', 'bảy', NULL, NULL, 6),
+  ('demo-psw-num-08', 'demo-pset-numbers', '八', 'bā', 'tám', NULL, NULL, 7),
+  ('demo-psw-num-09', 'demo-pset-numbers', '九', 'jiǔ', 'chín', NULL, NULL, 8),
+  ('demo-psw-num-10', 'demo-pset-numbers', '十', 'shí', 'mười', '现在十点。', 'Bây giờ là mười giờ.', 9),
+  ('demo-psw-greet-01', 'demo-pset-greetings', '你好', 'nǐ hǎo', 'xin chào', '你好，我叫小明。', 'Xin chào, tôi tên là Tiểu Minh.', 0),
+  ('demo-psw-greet-02', 'demo-pset-greetings', '谢谢', 'xièxie', 'cảm ơn', '谢谢你的帮助。', 'Cảm ơn bạn đã giúp đỡ.', 1),
+  ('demo-psw-greet-03', 'demo-pset-greetings', '不客气', 'bú kèqi', 'không có gì', NULL, NULL, 2),
+  ('demo-psw-greet-04', 'demo-pset-greetings', '对不起', 'duìbuqǐ', 'xin lỗi', NULL, NULL, 3),
+  ('demo-psw-greet-05', 'demo-pset-greetings', '没关系', 'méi guānxi', 'không sao', NULL, NULL, 4),
+  ('demo-psw-greet-06', 'demo-pset-greetings', '再见', 'zàijiàn', 'tạm biệt', '明天见，再见！', 'Mai gặp nhé, tạm biệt!', 5);
+
+INSERT INTO practice_set_questions (id, set_id, kind, word_id, prompt, payload, sort_order) VALUES
+  ('demo-psq-greet-01', 'demo-pset-greetings', 'choice', 'demo-psw-greet-02', '“谢谢” nghĩa là gì?',
+   '{"options": ["cảm ơn", "xin chào", "tạm biệt", "xin lỗi"], "correctIndex": 0, "explanation": "谢谢 xièxie (cảm ơn)"}', 0),
+  ('demo-psq-greet-02', 'demo-pset-greetings', 'listen', 'demo-psw-greet-06', 'Nghe phát âm và chọn đáp án đúng',
+   '{"ttsText": "再见", "options": ["không sao", "tạm biệt", "không có gì"], "correctIndex": 1}', 1),
+  ('demo-psq-greet-03', 'demo-pset-greetings', 'order', NULL, 'Xếp thành câu “Xin chào, tôi tên là Tiểu Minh.”',
+   '{"pieces": ["你好", "我", "叫", "小明"], "meaningVi": "Xin chào, tôi tên là Tiểu Minh."}', 2),
+  ('demo-psq-greet-04', 'demo-pset-greetings', 'fill', 'demo-psw-greet-05', 'Điền từ còn thiếu',
+   '{"before": "对不起！—— ", "after": "。", "answerHanzi": "没关系", "answerPinyin": "méi guānxi", "meaningVi": "Xin lỗi! — Không sao."}', 3),
+  ('demo-psq-greet-05', 'demo-pset-greetings', 'match', NULL, 'Nối chữ Hán với nghĩa',
+   '{"pairs": [{"left": "你好", "right": "xin chào"}, {"left": "谢谢", "right": "cảm ơn"}, {"left": "对不起", "right": "xin lỗi"}, {"left": "再见", "right": "tạm biệt"}]}', 4);

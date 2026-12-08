@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { useScrollCurrentIntoView } from '@/lib/useScrollCurrentIntoView';
 import { ThemeToggle } from './ThemeToggle';
 import s from './layout.module.css';
 
@@ -27,10 +28,14 @@ export function DashboardShell({ area, nav, children }: DashboardShellProps) {
   const { user, logout } = useAuth();
   const dark = area === 'admin';
   const logo = dark ? '/brand/chinese-learner-icon-reversed.svg' : '/brand/chinese-learner-icon-full.svg';
+  const navRef = useRef<HTMLElement>(null);
+
+  // On phones the nav is one sideways-scrolling row.
+  useScrollCurrentIntoView(navRef, pathname);
 
   return (
     <div className={s.shell}>
-      <nav className={`${s.side} ${dark ? s.sideAdmin : ''}`} aria-label={AREA_LABEL[area]}>
+      <nav ref={navRef} className={`${s.side} ${dark ? s.sideAdmin : ''}`} aria-label={AREA_LABEL[area]}>
         <Link href="/" className={s.sideBrand} style={{ color: 'inherit', textDecoration: 'none' }} aria-label="Chinese Learner, trang chủ">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={logo} alt="" width={32} height={32} />
