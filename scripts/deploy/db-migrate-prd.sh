@@ -8,13 +8,17 @@ source "${SCRIPT_DIR}/common.sh"
 require_cmd gcloud
 require_cmd node
 require_cmd curl
-load_env_prd
+if [ -f "${ROOT_DIR}/.env.prd" ]; then
+  load_env_prd
+fi
 
 require_var GCP_PROJECT_ID
 require_var GCP_REGION
-require_var POSTGRES_USER
-require_var POSTGRES_PASSWORD
-require_var POSTGRES_DB
+if [ -z "${DATABASE_URL:-}" ]; then
+  require_var POSTGRES_USER
+  require_var POSTGRES_PASSWORD
+  require_var POSTGRES_DB
+fi
 
 PROJECT_ID="$GCP_PROJECT_ID"
 SQL_INSTANCE="chinese-learner-pg"
@@ -36,7 +40,7 @@ for arg in "$@"; do
   fi
 done
 
-echo "=== [Database Migration PRD] Project: ${PROJECT_ID} | DB: ${POSTGRES_DB} ==="
+echo "=== [Database Migration PRD] Project: ${PROJECT_ID} | DB: ${POSTGRES_DB:-(from DATABASE_URL)} ==="
 gcloud config set project "$PROJECT_ID" >/dev/null
 
 # Xác định INSTANCE_CONN từ .env.prd hoặc hỏi trực tiếp từ GCP

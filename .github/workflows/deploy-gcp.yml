@@ -16,6 +16,7 @@ jobs:
     outputs:
       server: ${{ steps.filter.outputs.server }}
       client: ${{ steps.filter.outputs.client }}
+      migrations: ${{ steps.migrations.outputs.present }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -26,11 +27,70 @@ jobs:
               - 'server/**'
             client:
               - 'user-client/**'
+      - name: Check pending PRD migration files
+        id: migrations
+        run: |
+          if find server/db/migrations_prd -maxdepth 1 -type f -name '*.sql' 2>/dev/null | grep -q .; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  migrate-db:
+    name: Database Migration (Cloud SQL PRD)
+    needs: detect-changes
+    if: ${{ needs.detect-changes.outputs.migrations == 'true' && vars.GCP_PROJECT_ID != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: yarn
+          cache-dependency-path: server/yarn.lock
+
+      - name: Install server dependencies (pg)
+        run: yarn --cwd server install --frozen-lockfile
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_PROVIDER != '' && (vars.GCP_DEPLOYER_SA || format('github-deployer@{0}.iam.gserviceaccount.com', vars.GCP_PROJECT_ID)) || '' }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Run PRD Database Migrations
+        env:
+          GCP_PROJECT_ID: ${{ env.PROJECT_ID }}
+          GCP_REGION: ${{ env.REGION }}
+          CLOUD_SQL_CONNECTION: ${{ vars.CLOUD_SQL_CONNECTION || format('{0}:{1}:chinese-learner-pg', env.PROJECT_ID, env.REGION) }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+        run: |
+          if [ -z "${POSTGRES_USER:-}" ] || [ -z "${POSTGRES_PASSWORD:-}" ] || [ -z "${POSTGRES_DB:-}" ]; then
+            DATABASE_URL="$(gcloud secrets versions access latest --secret=chinese-learner-database-url --project="$GCP_PROJECT_ID" | tr -d '\r\n')"
+            echo "::add-mask::${DATABASE_URL}"
+            export DATABASE_URL
+          fi
+          yarn db:migration_prd
 
   deploy-server:
     name: Build & Deploy Backend (chinese-learner-server)
-    needs: detect-changes
-    if: ${{ (needs.detect-changes.outputs.server == 'true' || github.event_name == 'workflow_dispatch') && vars.GCP_PROJECT_ID != '' }}
+    needs: [detect-changes, migrate-db]
+    if: >-
+      ${{ !failure() && !cancelled()
+      && needs.detect-changes.result == 'success'
+      && (needs.migrate-db.result == 'success' || needs.migrate-db.result == 'skipped')
+      && (needs.detect-changes.outputs.server == 'true' || github.event_name == 'workflow_dispatch')
+      && vars.GCP_PROJECT_ID != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -123,8 +183,13 @@ jobs:
 
   deploy-client:
     name: Build & Deploy Frontend (chinese-learner-client)
-    needs: detect-changes
-    if: ${{ (needs.detect-changes.outputs.client == 'true' || github.event_name == 'workflow_dispatch') && vars.GCP_PROJECT_ID != '' }}
+    needs: [detect-changes, migrate-db]
+    if: >-
+      ${{ !failure() && !cancelled()
+      && needs.detect-changes.result == 'success'
+      && (needs.migrate-db.result == 'success' || needs.migrate-db.result == 'skipped')
+      && (needs.detect-changes.outputs.client == 'true' || github.event_name == 'workflow_dispatch')
+      && vars.GCP_PROJECT_ID != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
