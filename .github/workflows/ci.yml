@@ -2,8 +2,15 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -54,6 +61,7 @@ jobs:
   e2e:
     name: E2E (Playwright)
     needs: [server, client]
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -93,12 +101,28 @@ jobs:
         if: steps.suite.outputs.present == 'true'
         with:
           node-version: 20
+          cache: yarn
+          cache-dependency-path: |
+            yarn.lock
+            server/yarn.lock
+            user-client/yarn.lock
       - if: steps.suite.outputs.present == 'true'
         run: yarn install --frozen-lockfile
       - if: steps.suite.outputs.present == 'true'
         run: yarn server:install && yarn client:install
-      - if: steps.suite.outputs.present == 'true'
+      - name: Cache Playwright browsers
+        if: steps.suite.outputs.present == 'true'
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+      - name: Install Playwright Chromium
+        if: steps.suite.outputs.present == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+      - name: Install Playwright OS dependencies
+        if: steps.suite.outputs.present == 'true' && steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - if: steps.suite.outputs.present == 'true'
         run: yarn e2e
       - uses: actions/upload-artifact@v4
