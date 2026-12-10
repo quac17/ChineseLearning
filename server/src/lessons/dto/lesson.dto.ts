@@ -1,4 +1,5 @@
 import {
+  ArrayMaxSize,
   ArrayNotEmpty,
   IsArray,
   IsBoolean,
@@ -10,8 +11,11 @@ import {
   Min,
   MinLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { MAX_DOCUMENT_LINKS } from '../../documents/document-links';
+import { asLinkDtos, DocumentLinkDto } from '../../documents/dto/document.dto';
 
 /** "" (empty multipart field) means "no section". */
 const toSectionId = ({ value }: { value: unknown }) =>
@@ -40,6 +44,15 @@ class WithSection {
   @Min(1, { message: 'Thời lượng tối thiểu 1 phút' })
   @Max(600, { message: 'Thời lượng tối đa 600 phút' })
   durationMinutes?: number | null;
+
+  /** External practice links ("Link bài tập"). Omitted leaves existing links unchanged on update. */
+  @IsOptional()
+  @Transform(({ value }) => asLinkDtos(value))
+  @IsArray({ message: 'Danh sách link bài giảng không hợp lệ' })
+  @ArrayMaxSize(MAX_DOCUMENT_LINKS, { message: `Mỗi bài giảng tối đa ${MAX_DOCUMENT_LINKS} link` })
+  @ValidateNested({ each: true })
+  @Type(() => DocumentLinkDto)
+  links?: DocumentLinkDto[];
 }
 
 export class CreateYoutubeLessonDto extends WithSection {

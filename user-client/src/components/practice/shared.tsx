@@ -118,18 +118,27 @@ export function PracticeShell({
   title,
   aside,
   wide,
+  showBack,
   children,
 }: {
   eyebrow: string;
   title: ReactNode;
   aside?: ReactNode;
   wide?: boolean;
+  showBack?: boolean;
   children: ReactNode;
 }) {
-  const { embedded } = usePracticeNav();
+  const { embedded, back } = usePracticeNav();
   const Heading = embedded ? 'h2' : 'h1';
   return (
     <div className={embedded ? s.embedded : `${s.page} ${wide ? s.wide : ''}`}>
+      {showBack && (
+        <div>
+          <NavButton to={back} variant="subtle" size="sm">
+            <span aria-hidden="true">←</span> {back.label}
+          </NavButton>
+        </div>
+      )}
       <div className={s.head}>
         <div>
           <p className={s.eyebrow}>{eyebrow}</p>
@@ -157,7 +166,7 @@ export function SetState({ set, error, eyebrow }: { set: PracticeSet | null; err
   }
   if (!set) {
     return (
-      <PracticeShell eyebrow={eyebrow} title={<Skeleton width={260} height={30} />}>
+      <PracticeShell eyebrow={eyebrow} title={<Skeleton width={260} height={30} />} showBack>
         <Skeleton height={320} />
       </PracticeShell>
     );

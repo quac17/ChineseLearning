@@ -14,10 +14,11 @@ export interface DocumentLink {
  */
 export function normalizeDocumentLinks(
   raw: { url?: string; label?: string }[] | undefined | null,
+  ownerLabel = 'tài liệu',
 ): DocumentLink[] {
   if (!raw || raw.length === 0) return [];
   if (raw.length > MAX_DOCUMENT_LINKS) {
-    throw new BadRequestException(`Mỗi tài liệu tối đa ${MAX_DOCUMENT_LINKS} link.`);
+    throw new BadRequestException(`Mỗi ${ownerLabel} tối đa ${MAX_DOCUMENT_LINKS} link.`);
   }
 
   const links: DocumentLink[] = [];
@@ -25,19 +26,19 @@ export function normalizeDocumentLinks(
     const url = (item?.url ?? '').trim();
     const label = (item?.label ?? '').trim();
     if (!url && !label) continue;
-    if (!url) throw new BadRequestException('Nhập đường dẫn cho mỗi link tài liệu.');
+    if (!url) throw new BadRequestException(`Nhập đường dẫn cho mỗi link ${ownerLabel}.`);
     if (url.length > 2000) {
-      throw new BadRequestException('Đường dẫn link tài liệu tối đa 2000 ký tự.');
+      throw new BadRequestException(`Đường dẫn link ${ownerLabel} tối đa 2000 ký tự.`);
     }
 
     let parsed: URL;
     try {
       parsed = new URL(url);
     } catch {
-      throw new BadRequestException('Link tài liệu phải là đường dẫn http hoặc https.');
+      throw new BadRequestException(`Link ${ownerLabel} phải là đường dẫn http hoặc https.`);
     }
     if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
-      throw new BadRequestException('Link tài liệu phải là đường dẫn http hoặc https.');
+      throw new BadRequestException(`Link ${ownerLabel} phải là đường dẫn http hoặc https.`);
     }
     links.push({ url, label: (label || parsed.hostname).slice(0, 120) });
   }

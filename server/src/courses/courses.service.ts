@@ -177,6 +177,7 @@ export class CoursesService {
         vocabularyCount: lesson.vocabulary_count ?? 0,
         quizMode: lesson.quiz_mode === 'MANUAL' ? 'MANUAL' : 'AUTO',
         quizQuestionCount: lesson.quiz_question_count ?? 0,
+        links: documentLinksForViewer(lesson.links, canWatch),
         createdAt: lesson.created_at,
       };
     });

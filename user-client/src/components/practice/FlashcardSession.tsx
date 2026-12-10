@@ -105,6 +105,7 @@ function Deck({
     <PracticeShell
       eyebrow={`Flashcard · ${title}`}
       title={'due' in src ? 'Ôn từ đến hạn' : 'Lật thẻ'}
+      showBack
       aside={
         <span className={s.count} aria-live="polite">
           {pos + 1} / {words.length}

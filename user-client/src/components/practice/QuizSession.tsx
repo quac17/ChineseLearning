@@ -114,6 +114,7 @@ function Quiz({ set, src, onRestart }: { set: PracticeSet; src: PracticeSource; 
     <PracticeShell
       eyebrow={`Quiz · ${set.title}`}
       title="Kiểm tra từ vựng"
+      showBack
       aside={
         <span className={s.count}>
           Câu {pos + 1} / {questions.length}
