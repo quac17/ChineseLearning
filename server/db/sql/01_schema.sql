@@ -109,12 +109,14 @@ CREATE TABLE IF NOT EXISTS lessons (
   section_id VARCHAR(64),
   duration_minutes INTEGER,
   quiz_mode VARCHAR(20) NOT NULL DEFAULT 'AUTO'::character varying,
+  links JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT lessons_pkey PRIMARY KEY (id),
   CONSTRAINT lessons_duration_minutes_check CHECK (duration_minutes IS NULL OR duration_minutes BETWEEN 1 AND 600),
   CONSTRAINT lessons_source_type_check CHECK (((source_type)::text = ANY ((ARRAY['UPLOAD'::character varying, 'YOUTUBE'::character varying])::text[]))),
   CONSTRAINT lessons_quiz_mode_check CHECK (quiz_mode IN ('AUTO', 'MANUAL')),
+  CONSTRAINT lessons_links_check CHECK (jsonb_typeof(links) = 'array'),
   CONSTRAINT lessons_course_id_fkey FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
   CONSTRAINT lessons_section_id_fkey FOREIGN KEY (section_id) REFERENCES course_sections(id) ON DELETE SET NULL
 );

@@ -19,7 +19,7 @@ import {
 } from '@/components/ui';
 import { apiRequest } from '@/lib/api';
 import { courseOutline, hasSections, lessonDuration, sectionHeading } from '@/lib/courses';
-import type { CourseSection, LessonItem } from '@/lib/types';
+import type { CourseSection, DocumentLink, LessonItem } from '@/lib/types';
 import { FileDrop } from '../../../FileDrop';
 import { move } from '../../../shared';
 import s from '../../../teacher.module.css';
@@ -32,6 +32,31 @@ const SUBTITLE_ACCEPT = '.vtt,text/vtt';
 type Source = 'UPLOAD' | 'YOUTUBE';
 /** null = closed, 'new' = add, otherwise the lesson being edited. */
 type Editing = null | 'new' | LessonItem;
+
+type LinkDraft = { id: string; url: string; label: string };
+
+let nextLinkId = 0;
+const blankLink = (url = '', label = ''): LinkDraft => ({ id: `lesson-link-${nextLinkId++}`, url, label });
+
+function draftsFrom(links: DocumentLink[] | undefined): LinkDraft[] {
+  if (!links || links.length === 0) return [];
+  return links.map((link) => blankLink(link.url, link.label));
+}
+
+/** Blank rows are ignored. A name without a URL is an error. */
+function cleanLinks(rows: LinkDraft[]): { url: string; label: string }[] | string {
+  const cleaned: { url: string; label: string }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const url = rows[i].url.trim();
+    const label = rows[i].label.trim();
+    if (!url && !label) continue;
+    if (!url) return `Nhập đường dẫn cho link ${i + 1}.`;
+    if (!/^https?:\/\//i.test(url)) return 'Link bài tập phải bắt đầu bằng http:// hoặc https://.';
+    cleaned.push({ url, label });
+  }
+  if (cleaned.length > 10) return 'Mỗi bài giảng tối đa 10 link.';
+  return cleaned;
+}
 
 export default function CourseLessonsTab() {
   const toast = useToast();
@@ -146,7 +171,13 @@ export default function CourseLessonsTab() {
                           <span className={exposed ? s.warnText : s.rowMeta}>
                             {exposed
                               ? 'YouTube trong bài trả phí: ai có link cũng xem được'
-                              : [lessonDuration(l), `${l.vocabularyCount ?? 0} từ vựng`].filter(Boolean).join(' · ')}
+                              : [
+                                  lessonDuration(l),
+                                  `${l.vocabularyCount ?? 0} từ vựng`,
+                                  (l.links?.length ?? 0) > 0 ? `${l.links!.length} link` : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
                           </span>
                         </span>
                         <span className={s.rowSource}>
@@ -382,11 +413,16 @@ function LessonForm({
   const [isFree, setIsFree] = useState(lesson?.isFree ?? false);
   const [sectionId, setSectionId] = useState(lesson?.sectionId ?? '');
   const [description, setDescription] = useState(lesson?.description ?? '');
+  const [links, setLinks] = useState<LinkDraft[]>(draftsFrom(lesson?.links));
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
   // Pinyin subtitles (WebVTT), only for uploaded videos.
   const [subtitle, setSubtitle] = useState<File | null>(null);
   const [dropSubtitle, setDropSubtitle] = useState(false);
+
+  const updateLink = (id: string, patch: Partial<LinkDraft>) => {
+    setLinks((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  };
 
   const keepsVideo = lesson !== null && source === lesson.sourceType && !file && (source === 'UPLOAD' || youtubeUrl === (lesson.youtubeUrl ?? ''));
 
@@ -401,7 +437,16 @@ function LessonForm({
     if (parsedMinutes !== null && (!Number.isInteger(parsedMinutes) || parsedMinutes < 1 || parsedMinutes > 600)) {
       return setError('Thời lượng là số phút từ 1 đến 600');
     }
-    const fields = { title: title.trim(), description, durationMinutes: parsedMinutes, isFree, ...(sections.length ? { sectionId: sectionId || null } : {}) };
+    const cleanedLinks = cleanLinks(links);
+    if (typeof cleanedLinks === 'string') return setError(cleanedLinks);
+    const fields = {
+      title: title.trim(),
+      description,
+      durationMinutes: parsedMinutes,
+      isFree,
+      links: cleanedLinks,
+      ...(sections.length ? { sectionId: sectionId || null } : {}),
+    };
     setProgress(source === 'UPLOAD' && file ? 0 : null);
     let savedId = lesson?.id ?? null;
     try {
@@ -415,6 +460,7 @@ function LessonForm({
             description,
             durationMinutes: parsedMinutes,
             isFree,
+            links: cleanedLinks,
             ...(sections.length ? { sectionId } : {}),
           },
           onProgress: setProgress,
@@ -527,6 +573,47 @@ function LessonForm({
         <Field label="Mô tả bài">
           <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
         </Field>
+        <fieldset className={s.linkField}>
+          <legend>Link bài tập (không bắt buộc)</legend>
+          <p className={s.note}>Hiển thị ở ô &ldquo;Link bài tập&rdquo; trong tab Luyện tập của bài giảng.</p>
+          {links.map((link, i) => (
+            <div key={link.id} className={s.linkRow}>
+              <Field label={`Tên link ${i + 1} (không bắt buộc)`}>
+                <Input
+                  value={link.label}
+                  onChange={(e) => updateLink(link.id, { label: e.target.value })}
+                  placeholder="Bài tập bổ trợ HSK 1"
+                  maxLength={120}
+                />
+              </Field>
+              <Field label={`Đường dẫn link ${i + 1}`}>
+                <Input
+                  type="url"
+                  value={link.url}
+                  onChange={(e) => updateLink(link.id, { url: e.target.value })}
+                  placeholder="https://"
+                  maxLength={2000}
+                />
+              </Field>
+              <Button
+                variant="text"
+                size="sm"
+                aria-label={`Xoá link ${i + 1}`}
+                onClick={() => setLinks((rows) => rows.filter((row) => row.id !== link.id))}
+              >
+                Xoá link
+              </Button>
+            </div>
+          ))}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={links.length >= 10}
+            onClick={() => setLinks((rows) => [...rows, blankLink()])}
+          >
+            Thêm link
+          </Button>
+        </fieldset>
         {progress !== null && (
           <div className={s.progressRow}>
             <ProgressBar value={progress} label="Tiến độ tải lên" />

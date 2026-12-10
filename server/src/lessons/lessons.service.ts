@@ -14,6 +14,7 @@ import { StorageService } from '../common/storage/storage.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { generateId, VideoSourceType } from '../common/types/domain.types';
 import { extractYouTubeId } from '../common/utils/youtube.util';
+import { DocumentLink, normalizeDocumentLinks } from '../documents/document-links';
 import { looksLikeWebVtt } from './subtitle';
 import {
   ConfirmVideoReplaceDto,
@@ -92,13 +93,14 @@ export class LessonsService {
     }
 
     const sectionId = await this.resolveSectionId(dto.sectionId, dto.courseId);
+    const links = normalizeDocumentLinks(dto.links, 'bài giảng');
     const id = generateId('lesson');
     const sortOrder = dto.sortOrder ?? (await this.getNextSortOrder(dto.courseId));
 
     return this.db.queryOne(
       `INSERT INTO lessons
-         (id, course_id, title, description, duration, sort_order, is_free, source_type, youtube_id, youtube_url, section_id, duration_minutes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         (id, course_id, title, description, duration, sort_order, is_free, source_type, youtube_id, youtube_url, section_id, duration_minutes, links)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb)
        RETURNING *`,
       [
         id,
@@ -113,6 +115,7 @@ export class LessonsService {
         `https://www.youtube.com/watch?v=${youtubeId}`,
         sectionId,
         this.minutesFor(dto),
+        JSON.stringify(links),
       ],
     );
   }
@@ -129,9 +132,11 @@ export class LessonsService {
     const storageKey = `videos/${file.filename}`;
     const mimeType = file.mimetype || 'video/mp4';
     let sectionId: string | null;
+    let links: DocumentLink[];
     try {
       await this.coursesService.assertCanManageCourse(dto.courseId, user);
       sectionId = await this.resolveSectionId(dto.sectionId, dto.courseId);
+      links = normalizeDocumentLinks(dto.links, 'bài giảng');
       // On `gcs` multer only wrote a scratch copy: move it into the bucket.
       await this.storage.persistUpload(storageKey, file.path, mimeType);
     } catch (err) {
@@ -139,22 +144,32 @@ export class LessonsService {
       throw err;
     }
 
-    return this.insertUploadedLesson(dto, sectionId, {
-      storageKey,
-      originalName: multerFileName(file),
-      mimeType,
-      size: file.size,
-    });
+    return this.insertUploadedLesson(
+      dto,
+      sectionId,
+      {
+        storageKey,
+        originalName: multerFileName(file),
+        mimeType,
+        size: file.size,
+      },
+      links,
+    );
   }
 
-  private async insertUploadedLesson(dto: UploadVideoLessonDto, sectionId: string | null, video: StoredVideo) {
+  private async insertUploadedLesson(
+    dto: UploadVideoLessonDto,
+    sectionId: string | null,
+    video: StoredVideo,
+    links: DocumentLink[],
+  ) {
     const id = generateId('lesson');
     const sortOrder = dto.sortOrder ?? (await this.getNextSortOrder(dto.courseId));
 
     return this.db.queryOne(
       `INSERT INTO lessons
-         (id, course_id, title, description, duration, sort_order, is_free, source_type, storage_key, original_file_name, mime_type, file_size, section_id, duration_minutes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         (id, course_id, title, description, duration, sort_order, is_free, source_type, storage_key, original_file_name, mime_type, file_size, section_id, duration_minutes, links)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
        RETURNING *`,
       [
         id,
@@ -171,6 +186,7 @@ export class LessonsService {
         video.size,
         sectionId,
         this.minutesFor(dto),
+        JSON.stringify(links),
       ],
     );
   }
@@ -255,13 +271,15 @@ export class LessonsService {
   async confirmUploadedLesson(dto: ConfirmVideoUploadDto, user: AuthUser) {
     const video = await this.checkDirectUpload(dto.courseId, dto, user);
     let sectionId: string | null;
+    let links: DocumentLink[];
     try {
       sectionId = await this.resolveSectionId(dto.sectionId, dto.courseId);
+      links = normalizeDocumentLinks(dto.links, 'bài giảng');
     } catch (err) {
       await this.storage.deleteFile(video.storageKey);
       throw err;
     }
-    return this.insertUploadedLesson(dto, sectionId, video);
+    return this.insertUploadedLesson(dto, sectionId, video, links);
   }
 
   /** Step 2 of a direct upload that replaces the video of an existing lesson. */
@@ -271,7 +289,14 @@ export class LessonsService {
       throw new NotFoundException('Không tìm thấy bài giảng.');
     }
     const video = await this.checkDirectUpload(lesson.course_id, dto, user);
-    return this.applyReplacement(lesson, dto, video);
+    let links: DocumentLink[] | null = null;
+    try {
+      if (dto.links !== undefined) links = normalizeDocumentLinks(dto.links, 'bài giảng');
+    } catch (err) {
+      await this.storage.deleteFile(video.storageKey);
+      throw err;
+    }
+    return this.applyReplacement(lesson, dto, video, links);
   }
 
   async updateLesson(id: string, dto: UpdateLessonDto, user: AuthUser) {
@@ -308,6 +333,11 @@ export class LessonsService {
     if (dto.sectionId !== undefined) {
       sets.push(`section_id = $${idx++}`);
       params.push(await this.resolveSectionId(dto.sectionId, lesson.course_id));
+    }
+    if (dto.links !== undefined) {
+      const links = normalizeDocumentLinks(dto.links, 'bài giảng');
+      sets.push(`links = $${idx++}::jsonb`);
+      params.push(JSON.stringify(links));
     }
 
     let oldStorageKeyToDelete: string | null = null;
@@ -362,24 +392,36 @@ export class LessonsService {
       throw new NotFoundException('Không tìm thấy bài giảng.');
     }
 
+    let links: DocumentLink[] | null = null;
     try {
       await this.coursesService.assertCanManageCourse(lesson.course_id, user);
+      if (dto.links !== undefined) links = normalizeDocumentLinks(dto.links, 'bài giảng');
       await this.storage.persistUpload(storageKey, file.path, mimeType);
     } catch (err) {
       await this.storage.deleteFile(storageKey);
       throw err;
     }
 
-    return this.applyReplacement(lesson, dto, {
-      storageKey,
-      originalName: multerFileName(file),
-      mimeType,
-      size: file.size,
-    });
+    return this.applyReplacement(
+      lesson,
+      dto,
+      {
+        storageKey,
+        originalName: multerFileName(file),
+        mimeType,
+        size: file.size,
+      },
+      links,
+    );
   }
 
   /** Points the lesson at its new video, then removes the old file. */
-  private async applyReplacement(lesson: any, dto: UpdateLessonDto, video: StoredVideo) {
+  private async applyReplacement(
+    lesson: any,
+    dto: UpdateLessonDto,
+    video: StoredVideo,
+    links: DocumentLink[] | null = null,
+  ) {
     const updated = await this.db.queryOne(
       `UPDATE lessons
        SET title = COALESCE($1, title),
@@ -393,8 +435,9 @@ export class LessonsService {
            original_file_name = $7,
            mime_type = $8,
            file_size = $9,
+           links = COALESCE($10::jsonb, links),
            updated_at = NOW()
-       WHERE id = $10
+       WHERE id = $11
        RETURNING *`,
       [
         dto.title !== undefined ? dto.title.trim() : null,
@@ -406,6 +449,7 @@ export class LessonsService {
         video.originalName,
         video.mimeType,
         video.size,
+        links !== null ? JSON.stringify(links) : null,
         lesson.id,
       ],
     );

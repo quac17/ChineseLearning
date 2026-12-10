@@ -61,6 +61,8 @@ export interface LessonItem {
   vocabularyCount?: number;
   quizMode?: QuizMode;
   quizQuestionCount?: number;
+  /** External practice links ("Link bài tập"). Empty when the viewer cannot watch the lesson. */
+  links?: DocumentLink[];
   createdAt: string;
 }
 

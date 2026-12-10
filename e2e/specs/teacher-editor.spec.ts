@@ -57,6 +57,9 @@ test.describe('course editor', () => {
     await form.getByLabel(/Link YouTube \(chỉ nên/).check();
     await form.getByLabel('Link YouTube', { exact: true }).fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     await form.getByLabel('Học thử: cho xem miễn phí').check();
+    await form.getByRole('button', { name: 'Thêm link' }).click();
+    await form.getByLabel('Tên link 1 (không bắt buộc)').fill('Bài tập mở');
+    await form.getByLabel('Đường dẫn link 1').fill('https://example.com/free-exercise');
     await form.getByRole('button', { name: 'Lưu bài' }).click();
     await expect(page.getByText('Đã thêm bài giảng vào cuối danh sách')).toBeVisible();
 
@@ -64,6 +67,9 @@ test.describe('course editor', () => {
     await form.getByLabel('Tiêu đề').fill('Bài 2: Thanh điệu');
     await form.getByLabel('Tệp video').setInputFiles({ name: 'bai2.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(4096, 1) });
     await form.getByLabel('Thời lượng (phút)').fill('12');
+    await form.getByRole('button', { name: 'Thêm link' }).click();
+    await form.getByLabel('Tên link 1 (không bắt buộc)').fill('Bài tập nâng cao');
+    await form.getByLabel('Đường dẫn link 1').fill('https://example.com/paid-exercise');
     await form.getByRole('button', { name: 'Lưu bài' }).click();
     await expect(form).toHaveCount(0);
 
@@ -80,12 +86,28 @@ test.describe('course editor', () => {
     const lessons = (await (await (await apiAs('teacher')).get(`courses/${course.id}`)).json()).lessons;
     expect(lessons.map((l: { title: string }) => l.title)).toEqual(['Bài 2: Thanh điệu', 'Bài 1: Xin chào']);
     const [paid, preview] = lessons;
-    expect(preview).toMatchObject({ isFree: true, sourceType: 'YOUTUBE', youtubeId: 'dQw4w9WgXcQ' });
+    expect(preview).toMatchObject({
+      isFree: true,
+      sourceType: 'YOUTUBE',
+      youtubeId: 'dQw4w9WgXcQ',
+      links: [{ url: 'https://example.com/free-exercise', label: 'Bài tập mở' }],
+    });
+    expect(paid.links).toEqual([{ url: 'https://example.com/paid-exercise', label: 'Bài tập nâng cao' }]);
+
+    const anonLessons = (await (await (await anonymousApi()).get(`courses/${course.id}`)).json()).lessons;
+    expect(anonLessons.find((l: { id: string }) => l.id === preview.id).links).toEqual([
+      { url: 'https://example.com/free-exercise', label: 'Bài tập mở' },
+    ]);
+    expect(anonLessons.find((l: { id: string }) => l.id === paid.id).links).toEqual([]);
 
     const student = await freshStudent();
     expect((await student.api.get(`lessons/${paid.id}/stream`)).status()).toBe(403);
     await setAccess(await apiAs('teacher'), course.id, student.id, true);
     expect((await student.api.get(`lessons/${paid.id}/stream`)).status()).toBe(200);
+    const enrolledLessons = (await (await student.api.get(`courses/${course.id}`)).json()).lessons;
+    expect(enrolledLessons.find((l: { id: string }) => l.id === paid.id).links).toEqual([
+      { url: 'https://example.com/paid-exercise', label: 'Bài tập nâng cao' },
+    ]);
   });
 
   test('documents tab: uploads a paid and a free document; students download what they may', async ({ page }) => {

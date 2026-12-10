@@ -133,6 +133,7 @@ function Writing({ set }: { set: PracticeSet }) {
     <PracticeShell
       eyebrow={`Luyện viết · ${set.title}`}
       title="Viết theo nét"
+      showBack={Boolean(toQuiz) || index + 1 < chars.length}
       aside={
         <span className={s.count}>
           Chữ {index + 1} / {chars.length}

@@ -413,3 +413,75 @@
   font-size: 14px;
   color: var(--muted);
 }
+.modeLinkPreview {
+  list-style: none;
+  margin: 2px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.modeLinkPreview li {
+  min-width: 0;
+}
+.modeLinkPreview a {
+  display: inline-block;
+  max-width: 100%;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.modeLinkPreview a:hover {
+  color: var(--accent-press);
+}
+.modeLinkPreview a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.linkOption {
+  text-decoration: none;
+  justify-content: space-between;
+}
+.linkOption:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.linkOptionMain {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.linkOptionText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.linkOptionLabel {
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.linkOptionUrl {
+  font-size: 13px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.linkOptionOpen {
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}

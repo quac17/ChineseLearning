@@ -111,18 +111,75 @@ test.describe('practice API', () => {
 });
 
 test.describe('lesson practice in the player', () => {
-  test('clicking Luyện tập mid-session returns to the mode picker', async ({ page }) => {
+  test('clicking Luyện tập or Chọn cách luyện khác mid-session returns to the mode picker', async ({ page }) => {
     await newStudent(page.request);
     await page.goto(player(SEED.hsk1FreeLesson));
     await page.getByRole('tab', { name: 'Luyện tập' }).click();
     await page.getByRole('button', { name: /^Quiz/ }).click();
     await expect(page.getByText(/Câu 1 \/ \d+/)).toBeVisible();
 
-    await page.getByRole('tab', { name: 'Luyện tập' }).click();
+    await page.getByRole('button', { name: 'Chọn cách luyện khác' }).click();
     await expect(page.getByRole('button', { name: /^Flashcard/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Quiz/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Luyện viết/ })).toBeVisible();
     await expect(page.getByText(/Câu 1 \/ \d+/)).toHaveCount(0);
+
+    await page.getByRole('button', { name: /^Flashcard/ }).click();
+    await expect(page.getByText('1 / 9')).toBeVisible();
+    await page.getByRole('button', { name: 'Chọn cách luyện khác' }).click();
+    await expect(page.getByRole('button', { name: /^Flashcard/ })).toBeVisible();
+
+    await page.getByRole('button', { name: /^Luyện viết/ }).click();
+    await expect(page.getByRole('heading', { name: 'Viết theo nét' })).toBeVisible();
+    await page.getByRole('button', { name: 'Chọn cách luyện khác' }).click();
+    await expect(page.getByRole('button', { name: /^Luyện viết/ })).toBeVisible();
+  });
+
+  test('Link bài tập card previews up to 2 links in new tabs and opens all links below when clicked', async ({ page }) => {
+    const teacher = await apiAs('teacher');
+    const { courseId, lessonId } = await createPaidCourse(teacher);
+    const patchRes = await teacher.patch(`lessons/${lessonId}`, {
+      data: {
+        isFree: true,
+        links: [
+          { label: 'Bài tập Quizlet 1', url: 'https://example.com/ex-1' },
+          { label: 'Bài tập Wordwall 2', url: 'https://example.com/ex-2' },
+          { label: 'Đề luyện nghe 3', url: 'https://example.com/ex-3' },
+        ],
+      },
+    });
+    expect(patchRes.status(), await patchRes.text()).toBe(200);
+
+    await page.goto(`/learn/${courseId}/${lessonId}`);
+    await page.getByRole('tab', { name: 'Luyện tập' }).click();
+
+    const card = page.getByRole('button', { name: 'Link bài tập' });
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('3 link');
+
+    // At most the first 2 links appear inside the card preview and open in a new tab.
+    const link1 = card.getByRole('link', { name: 'Bài tập Quizlet 1' });
+    const link2 = card.getByRole('link', { name: 'Bài tập Wordwall 2' });
+    await expect(link1).toHaveAttribute('href', 'https://example.com/ex-1');
+    await expect(link1).toHaveAttribute('target', '_blank');
+    await expect(link2).toHaveAttribute('href', 'https://example.com/ex-2');
+    await expect(link2).toHaveAttribute('target', '_blank');
+    await expect(card.getByRole('link', { name: 'Đề luyện nghe 3' })).toHaveCount(0);
+
+    // Clicking a preview link opens a new tab without switching the card picker into the detail view.
+    const [popup] = await Promise.all([page.waitForEvent('popup'), link1.click()]);
+    await popup.close();
+    await expect(card).toBeVisible();
+
+    // Clicking the card itself opens the full list panel below, like Quiz.
+    await card.locator('b', { hasText: 'Link bài tập' }).click();
+    await expect(page.getByRole('heading', { name: 'Link bài tập' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Bài tập Quizlet 1/ })).toHaveAttribute('target', '_blank');
+    await expect(page.getByRole('link', { name: /Bài tập Wordwall 2/ })).toHaveAttribute('target', '_blank');
+    await expect(page.getByRole('link', { name: /Đề luyện nghe 3/ })).toHaveAttribute('href', 'https://example.com/ex-3');
+
+    await page.getByRole('button', { name: 'Chọn cách luyện khác' }).click();
+    await expect(page.getByRole('button', { name: 'Link bài tập' })).toBeVisible();
   });
 
   test('flashcards: flip, answer, and the forgotten word is due today', async ({ page }) => {
@@ -180,6 +237,73 @@ test.describe('lesson practice in the player', () => {
     await expect(page.getByRole('img', { name: /Ô 田字格 để viết chữ 你/ })).toBeVisible();
     await page.getByRole('button', { name: 'Chữ tiếp' }).click();
     await expect(page.getByRole('img', { name: /viết chữ 好/ })).toBeVisible();
+  });
+
+  test('exercise links card previews at most 2 links, expands on card click, and unfinished modes can go back', async ({ page }) => {
+    const teacher = await apiAs('teacher');
+    const { courseId } = await createPaidCourse(teacher);
+    const lessonRes = await teacher.post('lessons/youtube', {
+      data: {
+        courseId,
+        title: 'Bài tập tổng hợp',
+        youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        isFree: true,
+        links: [
+          { url: 'https://example.com/ex-1', label: 'Link bài tập 1' },
+          { url: 'https://example.com/ex-2', label: 'Link bài tập 2' },
+          { url: 'https://example.com/ex-3', label: 'Link bài tập 3' },
+        ],
+      },
+    });
+    expect(lessonRes.status()).toBe(201);
+    const lesson = await lessonRes.json();
+
+    const vocabRes = await teacher.put(`lessons/${lesson.id}/vocabulary`, {
+      data: {
+        items: [
+          { hanzi: '一', pinyin: 'yī', meaningVi: 'một' },
+          { hanzi: '二', pinyin: 'èr', meaningVi: 'hai' },
+          { hanzi: '三', pinyin: 'sān', meaningVi: 'ba' },
+          { hanzi: '四', pinyin: 'sì', meaningVi: 'bốn' },
+        ],
+      },
+    });
+    expect(vocabRes.status()).toBe(200);
+
+    await page.goto(`/learn/${courseId}/${lesson.id}`);
+    await page.getByRole('tab', { name: 'Luyện tập' }).click();
+
+    // The "Link bài tập" card previews at most 2 links (opening in a new tab).
+    const linksCard = page.getByRole('button', { name: 'Link bài tập' });
+    await expect(linksCard).toBeVisible();
+    await expect(linksCard).toContainText('3 link · +1 link khác');
+    const preview1 = linksCard.getByRole('link', { name: 'Link bài tập 1' });
+    const preview2 = linksCard.getByRole('link', { name: 'Link bài tập 2' });
+    await expect(preview1).toHaveAttribute('href', 'https://example.com/ex-1');
+    await expect(preview1).toHaveAttribute('target', '_blank');
+    await expect(preview2).toHaveAttribute('href', 'https://example.com/ex-2');
+    await expect(linksCard.getByRole('link', { name: 'Link bài tập 3' })).toHaveCount(0);
+
+    // Clicking the card opens the full exercise links view below, like Quiz.
+    await linksCard.locator('b', { hasText: 'Link bài tập' }).click();
+    await expect(page.getByRole('heading', { name: 'Link bài tập' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Link bài tập 3/ })).toHaveAttribute('href', 'https://example.com/ex-3');
+    await page.getByRole('button', { name: 'Chọn cách luyện khác' }).click();
+    await expect(page.getByRole('button', { name: 'Link bài tập' })).toBeVisible();
+
+    // Unfinished Flashcard, Quiz and Writing sessions can also back out to the mode picker.
+    await page.getByRole('button', { name: /^Flashcard/ }).click();
+    await expect(page.getByText('1 / 4')).toBeVisible();
+    await page.getByRole('button', { name: 'Chọn cách luyện khác' }).click();
+
+    await page.getByRole('button', { name: /^Quiz/ }).click();
+    await expect(page.getByText(/Câu 1 \/ \d+/)).toBeVisible();
+    await page.getByRole('button', { name: 'Chọn cách luyện khác' }).click();
+
+    await page.getByRole('button', { name: /^Luyện viết/ }).click();
+    await expect(page.getByRole('heading', { name: 'Viết theo nét' })).toBeVisible();
+    await page.getByRole('button', { name: 'Chọn cách luyện khác' }).click();
+    await expect(page.getByRole('button', { name: 'Link bài tập' })).toBeVisible();
   });
 });
 
