@@ -30,12 +30,19 @@ const dryRun = args.has('--dry-run');
 
 const host = process.env.PRD_PG_HOST || '127.0.0.1';
 const port = Number(process.env.PRD_PG_PORT || '5434');
-const user = process.env.POSTGRES_USER;
-const password = process.env.POSTGRES_PASSWORD;
-const database = process.env.POSTGRES_DB;
+let user = process.env.POSTGRES_USER;
+let password = process.env.POSTGRES_PASSWORD;
+let database = process.env.POSTGRES_DB;
+
+if ((!user || !password || !database) && process.env.DATABASE_URL) {
+  const parsed = new URL(process.env.DATABASE_URL);
+  user = user || decodeURIComponent(parsed.username);
+  password = password || decodeURIComponent(parsed.password);
+  database = database || decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+}
 
 if (!user || !password || !database) {
-  console.error('Lỗi: Thiếu POSTGRES_USER, POSTGRES_PASSWORD hoặc POSTGRES_DB trong .env.prd.');
+  console.error('Lỗi: Thiếu POSTGRES_USER, POSTGRES_PASSWORD hoặc POSTGRES_DB (hoặc DATABASE_URL).');
   process.exit(1);
 }
 
